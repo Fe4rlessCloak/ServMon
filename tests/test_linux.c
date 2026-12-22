@@ -1,0 +1,66 @@
+/* Canned /proc files, exercised only through the Linux Source. */
+#include "../src/source_linux.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+static int checks, failures;
+#define CHECK(cond) do { checks++; if (!(cond)) { failures++; \
+    fprintf(stderr, "FAIL: %s (line %d)\n", #cond, __LINE__); } } while (0)
+
+static void fixture(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    if (!f || fputs(text, f) < 0 || fclose(f)) {
+        perror(path);
+        exit(1);
+    }
+}
+
+int main(void) {
+    char dir[] = "/tmp/servmon-proc-XXXXXX";
+    if (!mkdtemp(dir) || chdir(dir)) { perror("fixture directory"); return 1; }
+    Source src = source_linux(dir);
+    RawSample raw;
+
+    fixture("stat", "cpu  4294967297 2 3 4 5 6 7 8 900 1000\ncpu0 0 0 0 0 0 0 0 0\n");
+    fixture("meminfo", "MemAvailable:\t1024 kB\nMemFree: 2 kB\nMemTotal: 8388608 kB\n");
+    CHECK(source_read(&src, &raw) == 0);
+    CHECK(raw.ok_cpu && raw.cpu.user == 4294967297ULL && raw.cpu.nice == 2);
+    CHECK(raw.cpu.system == 3 && raw.cpu.idle == 4 && raw.cpu.iowait == 5);
+    CHECK(raw.cpu.irq == 6 && raw.cpu.softirq == 7 && raw.cpu.steal == 8);
+    CHECK(raw.ok_mem && raw.mem.total_bytes == 8589934592ULL);
+    CHECK(raw.mem.available_bytes == 1048576);
+    source_release(&src, &raw);
+
+    const char *bad_cpu[] = {
+        "cpu0 1 2 3 4 5 6 7 8", "cpu 1 2 3 4\ncpu0 5 6 7 8",
+        "cpu 1 2 3 4 5 6 7 -8", "cpu 1 2 3 4 5 6 7 18446744073709551616"
+    };
+    for (size_t i = 0; i < sizeof bad_cpu / sizeof *bad_cpu; i++) {
+        fixture("stat", bad_cpu[i]);
+        CHECK(source_read(&src, &raw) == 0 && !raw.ok_cpu && raw.ok_mem);
+        source_release(&src, &raw);
+    }
+    fixture("stat", "cpu 1 2 3 4 5 6 7 8\n");
+    const char *bad_mem[] = {
+        "MemTotal: 42 kB\nMemFree: 4 kB", "MemAvailable: 0 kB",
+        "MemTotal: 42 kB\nMemAvailable: 5 MB", "MemTotal: 18014398509481984 kB\nMemAvailable: 0 kB"
+    };
+    for (size_t i = 0; i < sizeof bad_mem / sizeof *bad_mem; i++) {
+        fixture("meminfo", bad_mem[i]);
+        CHECK(source_read(&src, &raw) == 0 && raw.ok_cpu && !raw.ok_mem);
+        source_release(&src, &raw);
+    }
+    fixture("meminfo", "MemTotal: 42 kB\nMemAvailable: 0 kB\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.ok_cpu && raw.ok_mem);
+    CHECK(raw.mem.available_bytes == 0);
+    source_release(&src, &raw);
+
+    unlink("stat");
+    unlink("meminfo");
+    CHECK(source_read(&src, &raw) == 0 && !raw.ok_cpu && !raw.ok_mem);
+    source_release(&src, &raw);
+    CHECK(chdir("/") == 0 && rmdir(dir) == 0);
+    printf("Linux Source: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

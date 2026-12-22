@@ -4,4 +4,5 @@
 *.xlsx
 .DS_Store
 /tests/test_core
+/tests/test_linux
 *.dSYM/
