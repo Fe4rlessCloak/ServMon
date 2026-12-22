@@ -2,6 +2,9 @@
 #include "../src/source_linux.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 static int checks, failures;
@@ -56,11 +59,44 @@ int main(void) {
     CHECK(raw.mem.available_bytes == 0);
     source_release(&src, &raw);
 
+    /* Fields 14 and 15 are utime and stime. comm may contain ')' or LF. */
+    CHECK(mkdir("42", 0700) == 0 && mkdir("43", 0700) == 0);
+    fixture("42/stat", "42 (short )\n name) S 1 2 3 4 -1 6 7 8 9 10 25 50 123 456\n");
+    fixture("42/status", "Name:\tlong worker name from status\nVmSize: 88 kB\nVmRSS:\t17 kB\n");
+    CHECK(symlink("42", "42x") == 0 && symlink("42", "self") == 0);
+    fixture("43/stat", "43 (other) R 1 2 3 4 5 6 7 8 9 10 100 200\n");
+    /* Listed pid with stat but no status simulates an exit during the scan. */
+    CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && raw.proc_count == 1);
+    if (raw.proc_count == 1) {
+        const ProcRaw *p = raw.procs;
+        CHECK(p->pid == 42 && !strcmp(p->name, "long worker name from status"));
+        CHECK(p->resident_bytes == 17 * 1024);
+        CHECK(p->cpu_time_ns == 75000000000ULL / sysconf(_SC_CLK_TCK));
+    }
+    struct statvfs fs;
+    CHECK(raw.ok_disk && statvfs("/", &fs) == 0 &&
+          raw.disk.total_blocks == fs.f_blocks && raw.disk.block_size == fs.f_frsize);
+    CHECK(raw.disk.avail_blocks <= raw.disk.free_blocks && raw.disk.free_blocks <= raw.disk.total_blocks);
+    source_release(&src, &raw);
+    CHECK(!raw.procs && raw.proc_count == 0);
+
+    fixture("43/status", "VmRSS: 0 kB\nName: other\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && raw.proc_count == 2);
+    source_release(&src, &raw);
+    unlink("42/status");
+    fixture("43/stat", "43 (bad) S 1 2 3\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && !raw.proc_count && raw.ok_cpu);
+    source_release(&src, &raw);
+    unlink("42x"); unlink("self");
+    unlink("42/stat"); unlink("43/stat"); unlink("43/status");
+    CHECK(rmdir("42") == 0 && rmdir("43") == 0);
     unlink("stat");
     unlink("meminfo");
     CHECK(source_read(&src, &raw) == 0 && !raw.ok_cpu && !raw.ok_mem);
     source_release(&src, &raw);
     CHECK(chdir("/") == 0 && rmdir(dir) == 0);
+    CHECK(source_read(&src, &raw) == 0 && !raw.ok_cpu && !raw.ok_mem && !raw.procs_ok && raw.ok_disk);
+    source_release(&src, &raw);
     printf("Linux Source: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

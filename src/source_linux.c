@@ -3,9 +3,11 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 static FILE *open_field(int dir, const char *name) {
@@ -76,19 +78,115 @@ static int read_memory(int root, MemRaw *mem) {
            mem->available_bytes <= mem->total_bytes;
 }
 
+static int process_time(char *stat, uint64_t hz, ProcRaw *proc) {
+    /* Field 2 (comm) can contain spaces, closing parentheses and newlines. */
+    uint64_t pid, user, system;
+    if (!counter(&stat, &pid) || pid != (uint64_t)proc->pid || strncmp(stat, " (", 2))
+        return 0;
+    char *p = strrchr(stat, ')');
+    if (!p || p[1] != ' ') return 0;
+    p += 2;
+    for (int field = 3; field < 14; field++) {
+        p += strcspn(p, " \t");
+        p += strspn(p, " \t");
+    }
+    if (!counter(&p, &user) || !counter(&p, &system) || user > UINT64_MAX - system)
+        return 0;
+    /* Split whole seconds first so long-lived processes don't overflow. */
+    uint64_t ticks = user + system;
+    uint64_t fraction = (ticks % hz) * 1000000000 / hz;
+    if (ticks / hz > (UINT64_MAX - fraction) / 1000000000) return 0;
+    proc->cpu_time_ns = ticks / hz * 1000000000 + fraction;
+    return 1;
+}
+
+static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
+    FILE *f = open_field(dir, "stat");
+    if (!f) return 0;
+    char *line = NULL;
+    size_t cap = 0;
+    int ok = getdelim(&line, &cap, '\0', f) > 0 && process_time(line, hz, proc);
+    fclose(f);
+    int rss = 0;
+    if (ok && (f = open_field(dir, "status"))) {
+        while (getline(&line, &cap, f) >= 0) {
+            if (!strncmp(line, "Name:", 5)) {
+                char *name = line + 5;
+                name += strspn(name, " \t");
+                name[strcspn(name, "\r\n")] = '\0';
+                snprintf(proc->name, sizeof proc->name, "%s", name);
+            } else if (!strncmp(line, "VmRSS:", 6)) {
+                rss = kb_to_bytes(line + 6, &proc->resident_bytes);
+            }
+            if (*proc->name && rss) break;
+        }
+        fclose(f);
+    }
+    free(line);
+    return *proc->name && rss;
+}
+
+static void fill_procs(DIR *root, RawSample *out) {
+    long hz = sysconf(_SC_CLK_TCK);
+    if (hz <= 0 || hz > INT_MAX) return;
+    ProcRaw *arr = NULL;
+    size_t count = 0, cap = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(root);
+        if (!entry) {
+            if (errno) { free(arr); return; }
+            break;
+        }
+        char *name = entry->d_name;
+        if (*name < '1' || *name > '9' || name[strspn(name, "0123456789")]) continue;
+        long pid = strtol(name, NULL, 10);
+        if (errno || pid > INT_MAX) continue;
+        int dir = openat(dirfd(root), name, O_RDONLY | O_DIRECTORY);
+        if (dir < 0) continue;
+        ProcRaw proc = { .pid = (int)pid };
+        int ok = read_process(dir, hz, &proc);
+        close(dir);
+        if (!ok) continue; /* Process vanished or became unreadable. */
+        if (count == cap) {
+            cap = cap ? cap * 2 : 32;
+            ProcRaw *grown = realloc(arr, cap * sizeof *arr);
+            if (!grown) { free(arr); return; }
+            arr = grown;
+        }
+        arr[count++] = proc;
+    }
+    out->procs = arr;
+    out->proc_count = count;
+    out->procs_ok = 1;
+}
+
 static int linux_read(void *ctx, RawSample *out) {
     memset(out, 0, sizeof *out);
+    struct statvfs fs;
+    if (statvfs("/", &fs) == 0) {
+        out->disk = (DiskRaw){ fs.f_blocks, fs.f_bfree, fs.f_bavail, fs.f_frsize };
+        out->ok_disk = 1;
+    }
     DIR *root = opendir(ctx);
     if (root) {
         out->ok_cpu = read_cpu(dirfd(root), &out->cpu);
         out->ok_mem = read_memory(dirfd(root), &out->mem);
+        fill_procs(root, out);
         closedir(root);
     }
     return 0;
 }
 
+static void linux_release(void *ctx, RawSample *out) {
+    (void)ctx;
+    free(out->procs);
+    out->procs = NULL;
+    out->proc_count = 0;
+}
+
 Source source_linux(const char *proc_root) {
-    Source s = { "Linux (/proc)", linux_read, NULL, (void *)proc_root };
+    Source s = { "Linux (/proc)", linux_read, linux_release, (void *)proc_root };
     return s;
 }
 
