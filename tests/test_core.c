@@ -47,7 +47,11 @@ int main(void) {
     fake.samples[1].cpu.idle = 1700;                                 /* busy 300/2000 */
     fake.samples[1].mem.available_bytes = 500;                       /* 50.0% */
     fake.samples[1].disk.free_blocks = 500; fake.samples[1].disk.avail_blocks = 400;
-    fake.n = 2;
+    fake.samples[2] = base_sample(); fake.samples[2].ok_cpu = 0;      /* mid-loop failure */
+    fake.samples[3] = base_sample();
+    fake.samples[3].cpu.user = 250; fake.samples[3].cpu.system = 150;
+    fake.samples[3].cpu.idle = 2100;                                 /* busy 400/2500 */
+    fake.n = 4;
     Source src = { "Fake", fake_read, fake_release, &fake };
 
     CoreState core; core_init(&core);
@@ -65,6 +69,18 @@ int main(void) {
     CHECK(v.has_cpu && CLOSE(v.cpu_pct, 15.0), "CPU % = busy-delta 150 / total-delta 1000");
     CHECK(v.has_mem && CLOSE(v.mem_pct, 50.0), "memory % refreshes");
     CHECK(v.has_disk && CLOSE(v.disk_pct, 55.5556), "disk % = 500/(500+400)");
+    source_release(&src, &raw);
+
+    CHECK(source_read(&src, &raw) == 0, "fake read 3 (cpu failure)");
+    core_compute(&core, &raw, 4000000000LL, &v);
+    CHECK(!v.has_cpu, "failed CPU reading displays -- for that Sample");
+    CHECK(v.has_mem, "other Metrics still compute during CPU failure");
+    source_release(&src, &raw);
+
+    CHECK(source_read(&src, &raw) == 0, "fake read 4");
+    core_compute(&core, &raw, 6000000000LL, &v);
+    CHECK(v.has_cpu && CLOSE(v.cpu_pct, 20.0),
+          "CPU % after failure deltas against last good Sample (100/500)");
     source_release(&src, &raw);
 
     printf("%d checks, %d failures\n", checks, failures);
