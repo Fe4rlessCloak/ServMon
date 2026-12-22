@@ -1,0 +1,8 @@
+ServMon -- Source: Linux (/proc)
+Host: b27722209952  Time: 2026-12-22 17:12:56
+CPU      :    -- [OK]
+Memory   :  23.0% [OK]
+Disk     :   0.2% [OK]
+Top processes:
+  1960 servmon                     --   0.0%
+     1 sleep                       --   0.0%

@@ -1,5 +1,7 @@
 %% ServMon data flow per Sample (loop iteration). Rendered: data-flow.png
 flowchart TD
+    Linux["Linux /proc/stat + /proc/meminfo<br/>/proc/PID/stat + /proc/PID/status<br/>statvfs on /"] --> A
+    Mac["macOS Mach + sysctl + statfs + libproc"] --> A
     A[Source.read<br/>raw cumulative counters] --> B{Metric<br/>available?}
     B -->|no| C[display --<br/>no Alert]
     B -->|yes| D[core_compute<br/>deltas vs previous Sample]

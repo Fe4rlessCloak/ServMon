@@ -16,6 +16,12 @@
   <rect class="box" x="300" y="80" width="420" height="80" rx="10"/>
   <text class="t" x="510" y="114">1. Source.read</text>
   <text class="ts" x="510" y="140">raw cumulative counters (RawSample)</text>
+  <rect class="box" x="770" y="65" width="264" height="110" rx="10"/>
+  <text class="t" x="902" y="92">Linux inputs</text>
+  <text class="ts" x="902" y="115">/proc/stat · /proc/meminfo</text>
+  <text class="ts" x="902" y="136">/proc/PID/{stat,status}</text>
+  <text class="ts" x="902" y="157">statvfs on /</text>
+  <path d="M770,120 L724,120" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
 
   <rect class="warn" x="300" y="210" width="420" height="80" rx="10"/>
   <text class="t" x="510" y="244">2. Metric available?</text>

@@ -1,4 +1,33 @@
-# ServMon — Test Results (Spec #1: shared core + macOS Source)
+# ServMon — Test Results
+
+## Linux Source (Issue #2)
+
+Tested on 2026-12-22 with Docker Desktop, Ubuntu 24.04.5 LTS (x86_64),
+GCC 13.3.0 and the Windows checkout mounted at `/work`.
+See the [build and run commands](../../README.md#linux--docker-fallback).
+
+| Case | Observed result |
+|---|---|
+| `make clean && make && make test` | PASS. 31 Linux Source checks, 86 shared core checks, 0 failures and `smoke: PASS`. |
+| Aggregate CPU and memory fixtures | PASS. All eight counters, including a value above 32 bits, matched. Guest and per-CPU fields were ignored. Reordered memory fields and zero available memory worked. |
+| Invalid or absent inputs | PASS. Truncated, negative and overflowing counters, missing keys and wrong units left the affected Metric unavailable. A subsequent valid Sample recovered. |
+| PID fixtures | PASS. The status name survived spaces and a misleading command in stat. 75 ticks at 100 Hz gave 750000000 ns. 17 kB RSS gave 17408 bytes. Nonnumeric entries were ignored. |
+| Vanishing process | PASS. A listed PID with no status file was skipped. Restoring status returned both processes. Removing one status and truncating the other stat left an empty list with CPU still available. |
+| Root disk | PASS. Block count and size matched `statvfs("/")`. Disk stayed available even with the fixture root removed. |
+| [Real Docker --once](../demo/linux-docker-once.txt) | PASS. Plain Linux header, CPU `--`, Memory 23.0%, Disk 0.2%, two visible processes, exit 0. |
+| `./servmon --samples 3 --interval 0.2` | PASS. Three plain Samples, CPU and continuing process CPU numeric after the first, partial Summary report, exit 0. |
+| Interactive `./servmon` | PASS. In-place redraw, Ctrl-C, partial report with 22 memory and disk Samples and 21 CPU values, exit 0. |
+
+**Parity** with the [existing macOS capture](../demo/01-once.txt)
+holds for the Source header, host and time, CPU/Memory/Disk order and
+state labels, and PID/name/CPU/memory columns. Both captures show
+`--` for CPU before a predecessor exists. Values and visible process
+counts vary by environment. No new macOS run was performed.
+
+**Pending** — OrbStack VM build, smoke suite, `--once` capture and
+bounded loop. Docker results cover only the container environment.
+
+## Shared core and macOS Source (Spec #1)
 
 Method: `make test` from a clean build — fake-Source unit tests at the
 Source seam (`tests/test_core.c`, asserts externally visible
