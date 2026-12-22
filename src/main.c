@@ -91,7 +91,8 @@ int main(int argc, char **argv) {
         }
         /* --once is always plain; loop colour only on a TTY. */
         render_sample(stdout, src.label, &v, &alerts, last_alert,
-                      tty && !cfg.once, remain);
+                      tty && !cfg.once, remain, cfg.top_n);
+        free(v.procs);
         fflush(stdout);
         count++;
         if (have_summary && now_ns >= next_deadline) {
@@ -110,6 +111,7 @@ int main(int argc, char **argv) {
         summary_flush(&sumrep, &agg, 1);
         printf("Summary report written to %s\n", sumrep.path);
     }
+    core_release(&core);
     if (have_summary) summary_close(&sumrep);
     eventlog_close(&lg);
     return 0;

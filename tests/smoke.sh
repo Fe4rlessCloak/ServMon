@@ -48,5 +48,12 @@ grep -q "Summary report written" "$tmp5/out.txt" || { echo "FAIL: terminal notic
 sumf=$(ls -t "$tmp5"/servmon-summary-*.txt | head -1)
 nfull=$(grep -c '^Summary report' "$sumf" | cat); [ "$nfull" -ge 2 ] 2>/dev/null || { echo "FAIL: expected full+partial windows, got $nfull"; fail=1; }
 grep -q '^Summary report.*(partial)' "$sumf" || { echo "FAIL: final window partial"; fail=1; }
+# --- ticket #7: top-processes table ---
+./servmon --once > "$tmp5/once.txt" 2>/dev/null || { echo "FAIL: --once with table"; fail=1; }
+grep -q "Top processes" "$tmp5/once.txt" || { echo "FAIL: Top processes header missing"; fail=1; }
+rows=$(grep -cE '^ *[0-9]+ ' "$tmp5/once.txt"); [ "$rows" -ge 3 ] || { echo "FAIL: --once process rows=$rows"; fail=1; }
+./servmon --once --top-n 2 > "$tmp5/once2.txt" 2>/dev/null
+rows=$(grep -cE '^ *[0-9]+ ' "$tmp5/once2.txt"); [ "$rows" = 2 ] || { echo "FAIL: --top-n 2 rows=$rows"; fail=1; }
+if grep -rnE 'kill\(|renice|ptrace' src/ > /dev/null; then echo "FAIL: process interaction found"; fail=1; fi
 [ $fail -eq 0 ] && echo "smoke: PASS" || echo "smoke: FAIL"
 exit $fail

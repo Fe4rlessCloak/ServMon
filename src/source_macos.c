@@ -7,9 +7,59 @@
 #include <mach/vm_statistics.h>
 #include <sys/sysctl.h>
 #include <sys/mount.h>
+#include <libproc.h>
+#include <stdio.h>
+#include <sys/proc_info.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* Processes via libproc: pidinfo gives cumulative user/system CPU time
+ * (nanoseconds) and resident size; the display name is the basename of
+ * the executable path (proc_name's p_comm is truncated). A pid that
+ * vanishes between listing and pidinfo is skipped silently. */
+static void fill_procs(RawSample *out) {
+    int bytes = proc_listallpids(NULL, 0);
+    if (bytes <= 0) return;
+    pid_t *pids = malloc((size_t)bytes);
+    if (!pids) return;
+    int n = proc_listallpids(pids, bytes);
+    if (n <= 0) { free(pids); return; }
+    size_t cap = (size_t)bytes / sizeof(pid_t);
+    if ((size_t)n > cap) n = (int)cap;
+    ProcRaw *arr = NULL; size_t count = 0;
+    for (int i = 0; i < n; i++) {
+        pid_t pid = pids[i];
+        if (pid <= 0) continue;
+        struct proc_taskinfo ti;
+        if (proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &ti, sizeof ti) != (int)sizeof ti)
+            continue; /* vanished mid-scan */
+        ProcRaw *grown = realloc(arr, (count + 1) * sizeof *arr);
+        if (!grown) break;
+        arr = grown;
+        ProcRaw *p = &arr[count++];
+        memset(p, 0, sizeof *p);
+        p->pid = pid;
+        p->cpu_time_ns = ti.pti_total_user + ti.pti_total_system;
+        p->resident_bytes = ti.pti_resident_size;
+        char path[1024];
+        const char *name = "?";
+        if (proc_pidpath(pid, path, sizeof path) > 0) {
+            const char *slash = strrchr(path, '/');
+            name = slash ? slash + 1 : path;
+        } else {
+            char comm[64];
+            if (proc_name(pid, comm, sizeof comm) > 0) {
+                /* copy before path buffer reuse below */
+                snprintf(p->name, sizeof p->name, "%s", comm);
+                name = NULL;
+            }
+        }
+        if (name) snprintf(p->name, sizeof p->name, "%s", name);
+    }
+    free(pids);
+    out->procs = arr; out->proc_count = count; out->procs_ok = 1;
+}
 
 static int macos_read(void *ctx, RawSample *out) {
     (void)ctx;
@@ -59,7 +109,7 @@ static int macos_read(void *ctx, RawSample *out) {
         out->ok_disk = 1;
     }
 
-    out->procs = NULL; out->proc_count = 0; out->procs_ok = 1; /* filled in #7 */
+    fill_procs(out);
     return 0;
 }
 

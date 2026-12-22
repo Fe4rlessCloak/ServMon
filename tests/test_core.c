@@ -177,6 +177,49 @@ int main(void) {
         remove(rep.path); rmdir(dir);
     }
 
+    /* --- ticket #7: per-process CPU deltas, ranking, vanishing --- */
+    {
+        ProcRaw pa[] = { {1, "alpha", 1000000000ULL, 250}, {2, "beta", 2000000000ULL, 500} };
+        ProcRaw pb[] = { {1, "alpha", 1400000000ULL, 250}, {2, "beta", 3000000000ULL, 500},
+                         {3, "gamma", 5000000000ULL, 100} };
+        ProcRaw pc[] = { {1, "alpha", 1400000000ULL, 250}, {3, "gamma", 6000000000ULL, 100} };
+        FakeCtx f2; memset(&f2, 0, sizeof f2);
+        RawSample sA = base_sample(); sA.ok_cpu = 0; sA.procs = pa; sA.proc_count = 2;
+        RawSample sB = base_sample(); sB.ok_cpu = 0; sB.procs = pb; sB.proc_count = 3;
+        RawSample sC = base_sample(); sC.ok_cpu = 0; sC.procs = pc; sC.proc_count = 2;
+        f2.samples[0] = sA; f2.samples[1] = sB; f2.samples[2] = sC; f2.n = 3;
+        Source src2 = { "Fake2", fake_read, fake_release, &f2 };
+        CoreState core2; core_init(&core2);
+        MetricValues v2; RawSample raw;
+
+        CHECK(source_read(&src2, &raw) == 0, "proc read A");
+        core_compute(&core2, &raw, 0, &v2);
+        CHECK(v2.proc_count == 2 && !v2.procs[0].has_cpu && !v2.procs[1].has_cpu,
+              "first-seen processes display --");
+        free(v2.procs); source_release(&src2, &raw);
+
+        CHECK(source_read(&src2, &raw) == 0, "proc read B");
+        core_compute(&core2, &raw, 2000000000LL, &v2);
+        CHECK(v2.proc_count == 3, "all current processes present");
+        CHECK(v2.procs[0].pid == 2 && v2.procs[0].has_cpu && CLOSE(v2.procs[0].cpu_pct, 50.0),
+              "beta delta 1s/2s = 50%, ranked first");
+        CHECK(v2.procs[1].pid == 1 && CLOSE(v2.procs[1].cpu_pct, 20.0), "alpha ranked second");
+        CHECK(v2.procs[2].pid == 3 && !v2.procs[2].has_cpu, "new gamma --, ranked last");
+        CHECK(v2.procs[0].has_mem_pct && CLOSE(v2.procs[0].mem_pct, 50.0),
+              "process memory % = resident/total");
+        free(v2.procs); source_release(&src2, &raw);
+
+        CHECK(source_read(&src2, &raw) == 0, "proc read C");
+        core_compute(&core2, &raw, 4000000000LL, &v2);
+        CHECK(v2.proc_count == 2, "vanished beta absent, no stale row");
+        CHECK(v2.procs[0].pid == 3 && CLOSE(v2.procs[0].cpu_pct, 50.0),
+              "ranking re-sorts: gamma overtakes");
+        CHECK(v2.procs[1].pid == 1 && v2.procs[1].has_cpu && CLOSE(v2.procs[1].cpu_pct, 0.0),
+              "idle alpha measured 0%");
+        free(v2.procs); source_release(&src2, &raw);
+        core_release(&core2);
+    }
+
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
