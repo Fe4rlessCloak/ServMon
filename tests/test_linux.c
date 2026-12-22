@@ -102,6 +102,28 @@ int main(void) {
     int status;
     CHECK(waitpid(writer, &status, 0) == writer && WIFEXITED(status) && !WEXITSTATUS(status));
 
+    fixture("42/status", "Name:\tkworker\nKthread:\t1\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.proc_count == 1 &&
+          raw.procs[0].resident_bytes == 0 &&
+          raw.procs[0].cpu_time_ns == 75000000000ULL / sysconf(_SC_CLK_TCK));
+    source_release(&src, &raw);
+    const char *incomplete[] = {
+        "Name: user\nKthread: 0\n", "Name: user\n", "VmRSS: 1 kB\n",
+        "Name: kworker\nKthread: 1\nVmRSS: bad kB\n"
+    };
+    for (size_t i = 0; i < sizeof incomplete / sizeof *incomplete; i++) {
+        fixture("42/status", incomplete[i]);
+        CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && !raw.proc_count);
+        source_release(&src, &raw);
+    }
+    const char *unnamed[] = { "Name:\nVmRSS: 1 kB\n", "Name:\t  \t\nVmRSS: 1 kB\n" };
+    for (size_t i = 0; i < sizeof unnamed / sizeof *unnamed; i++) {
+        fixture("42/status", unnamed[i]);
+        CHECK(source_read(&src, &raw) == 0 && raw.proc_count == 1 &&
+              !strcmp(raw.procs[0].name, "?") && raw.procs[0].resident_bytes == 1024);
+        source_release(&src, &raw);
+    }
+
     fixture("42/status", "Name:\tworker\033[2J\nVmRSS: 1 kB\n");
     CHECK(source_read(&src, &raw) == 0 && raw.proc_count == 1 &&
           !strcmp(raw.procs[0].name, "worker?[2J"));

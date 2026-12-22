@@ -108,26 +108,34 @@ static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
     int ok = getdelim(&line, &cap, '\0', f) > 0 && !ferror(f) &&
              parse_process_time(line, hz, proc);
     fclose(f);
-    int rss = 0;
+    int have_name = 0, rss = 0, kernel_thread = 0;
     if (ok && (f = open_proc_file(dir, "status"))) {
         while (getline(&line, &cap, f) >= 0) {
             if (!strncmp(line, "Name:", 5)) {
                 char *name = line + 5;
-                name += strspn(name, " \t");
+                have_name = 1;
+                while (isspace((unsigned char)*name)) name++;
                 name[strcspn(name, "\r\n")] = '\0';
-                snprintf(proc->name, sizeof proc->name, "%s", name);
+                snprintf(proc->name, sizeof proc->name, "%s", *name ? name : "?");
                 /* Keep a process name from issuing terminal commands. */
                 for (char *p = proc->name; *p; p++)
                     if (iscntrl((unsigned char)*p)) *p = '?';
+            } else if (!strncmp(line, "Kthread:", 8)) {
+                char *p = line + 8;
+                uint64_t flag;
+                kernel_thread = counter(&p, &flag) && flag == 1 && !p[strspn(p, " \t\r\n")];
             } else if (!strncmp(line, "VmRSS:", 6)) {
                 rss = kb_to_bytes(line + 6, &proc->resident_bytes);
+                if (!rss) { ok = 0; break; }
             }
-            if (*proc->name && rss) break;
+            if (have_name && rss) break;
         }
+        if (ferror(f)) ok = 0;
         fclose(f);
     }
     free(line);
-    return *proc->name && rss;
+    /* Kernel threads without an address space omit VmRSS. ProcRaw starts zeroed. */
+    return ok && have_name && (rss || kernel_thread);
 }
 
 static void fill_procs(DIR *root, RawSample *out) {
