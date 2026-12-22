@@ -6,9 +6,9 @@ fail=0
 out=$(./servmon --once) || { echo "FAIL: --once exit code"; fail=1; }
 printf '%s\n' "$out"
 case "$out" in *"macOS (sysctl/Mach)"*) ;; *) echo "FAIL: Source label missing"; fail=1;; esac
-case "$out" in *"CPU    :    --"*) ;; *) echo "FAIL: first-Sample CPU should be --"; fail=1;; esac
-case "$out" in *"Memory : "*"%"*) ;; *) echo "FAIL: Memory % missing"; fail=1;; esac
-case "$out" in *"Disk   : "*"%"*) ;; *) echo "FAIL: Disk % missing"; fail=1;; esac
+case "$out" in *"CPU"*"--"*) ;; *) echo "FAIL: first-Sample CPU should be --"; fail=1;; esac
+case "$out" in *"Memory"*"%"*) ;; *) echo "FAIL: Memory % missing"; fail=1;; esac
+case "$out" in *"Disk"*"%"*) ;; *) echo "FAIL: Disk % missing"; fail=1;; esac
 if printf '%s' "$out" | grep -q "$(printf '\033')"; then echo "FAIL: ANSI in piped --once"; fail=1; fi
 ./servmon --once > /dev/null 2>&1 || { echo "FAIL: --once redirected"; fail=1; }
 ./servmon --interval -1 --once 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: invalid interval must exit 2"; fail=1; }
@@ -23,5 +23,18 @@ if grep -q "$(printf '\033')" "$tmp"; then echo "FAIL: ANSI in piped loop"; fail
 ./servmon --interval 0.2 > "$tmp2" 2>&1 &
 pid=$!; sleep 1; kill -INT $pid; wait $pid; rc=$?
 [ $rc -eq 0 ] || { echo "FAIL: SIGINT exit code $rc (want 0)"; fail=1; }
+# --- ticket #5: threshold Alerts + event log ---
+tmp3=$(mktemp -d); trap 'rm -rf "$tmp" "$tmp2" "$tmp3" "$tmp4"' EXIT
+./servmon --once --mem-warn 5 --mem-crit 10 --log-dir "$tmp3" > "$tmp3/out.txt" || { echo "FAIL: alert --once"; fail=1; }
+grep -q '\[CRIT\]' "$tmp3/out.txt" || { echo "FAIL: dashboard state text CRIT missing"; fail=1; }
+logf=$(ls "$tmp3"/servmon-*.log 2>/dev/null | head -1)
+[ -n "$logf" ] || { echo "FAIL: event log not created"; fail=1; }
+grep -q '\[CRIT\] memory=.*% threshold=10%' "$logf" || { echo "FAIL: CRIT log line shape"; fail=1; }
+touch "$tmp3/afile"
+./servmon --once --log-dir "$tmp3/afile/sub" 2>/dev/null; [ $? -eq 1 ] || { echo "FAIL: unopenable log must exit 1"; fail=1; }
+tmp4=$(mktemp -d)
+./servmon --samples 3 --interval 0.2 --mem-warn 5 --mem-crit 10 --log-dir "$tmp4" > "$tmp4/out.txt" || { echo "FAIL: alert loop"; fail=1; }
+logf=$(ls "$tmp4"/servmon-*.log | head -1)
+[ "$(grep -c '\[CRIT\] memory=' "$logf")" = 1 ] || { echo "FAIL: repeated state must log once"; fail=1; }
 [ $fail -eq 0 ] && echo "smoke: PASS" || echo "smoke: FAIL"
 exit $fail

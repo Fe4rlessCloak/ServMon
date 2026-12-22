@@ -4,8 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <unistd.h>
 #include "../src/source.h"
 #include "../src/core.h"
+#include "../src/alert.h"
+#include "../src/eventlog.h"
+#include "../src/config.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, msg) do { checks++; if (!(cond)) { failures++; \
@@ -82,6 +86,59 @@ int main(void) {
     CHECK(v.has_cpu && CLOSE(v.cpu_pct, 20.0),
           "CPU % after failure deltas against last good Sample (100/500)");
     source_release(&src, &raw);
+
+    /* --- ticket #5: threshold Alerts, hysteresis, event log --- */
+    {
+        Config cfg; config_defaults(&cfg); /* cpu 80/90 */
+        AlertStates st; alert_states_init(&st);
+        AlertEvent ev[3];
+        MetricValues mv; memset(&mv, 0, sizeof mv); mv.has_cpu = 1;
+        struct { double pct; int has; int events; AlertState state; const char *msg; } seq[] = {
+            {85, 1, 1, ALERT_WARN, "OK->WARN at 85 (>=80)"},
+            {86, 1, 0, ALERT_WARN, "same state: no Alert"},
+            {79, 1, 0, ALERT_WARN, "79 inside hysteresis band: still WARN"},
+            {91, 1, 1, ALERT_CRIT, "WARN->CRIT at 91 (>=90)"},
+            {89, 1, 0, ALERT_CRIT, "89 inside crit hysteresis: still CRIT"},
+            {85, 1, 1, ALERT_WARN, "CRIT->WARN at 85 (<88)"},
+            {79, 1, 0, ALERT_WARN, "79 still WARN (hysteresis)"},
+            {77, 1, 1, ALERT_OK,   "recovery to OK at 77 (<78)"},
+            {79, 1, 0, ALERT_OK,   "79 from OK: no Alert (below trigger)"},
+            {95, 1, 1, ALERT_CRIT, "OK->CRIT directly at 95"},
+            {50, 1, 1, ALERT_OK,   "CRIT->OK recovery at 50"},
+            {99, 0, 0, ALERT_OK,   "-- Metric never Alerts"},
+        };
+        for (size_t i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+            mv.cpu_pct = seq[i].pct; mv.has_cpu = seq[i].has;
+            int n = alert_update(&st, &mv, &cfg, ev, 3);
+            CHECK(n == seq[i].events, seq[i].msg);
+            CHECK(st.cpu == seq[i].state, seq[i].msg);
+            if (n == 1 && seq[i].events == 1)
+                CHECK(ev[0].to == seq[i].state && CLOSE(ev[0].value, seq[i].pct),
+                      "event carries to-state and value");
+        }
+        /* event log: one timestamped line per Alert, exact shape */
+        char dir[] = "/tmp/servmon-test-XXXXXX";
+        CHECK(mkdtemp(dir) != NULL, "mkdtemp");
+        EventLog lg;
+        CHECK(eventlog_open(&lg, dir) == 0, "event log opens (dir exists)");
+        AlertEvent e1 = {0, ALERT_OK, ALERT_WARN, 87.3, 80};
+        AlertEvent e2 = {1, ALERT_WARN, ALERT_CRIT, 91.0, 90};
+        eventlog_write(&lg, &e1); eventlog_write(&lg, &e2);
+        eventlog_close(&lg);
+        FILE *f = fopen(lg.path, "r");
+        CHECK(f != NULL, "log file readable");
+        char line[256]; int lines = 0, saw_warn = 0, saw_crit = 0;
+        while (f && fgets(line, sizeof line, f)) {
+            lines++;
+            if (strstr(line, "[WARN] cpu=87.3% threshold=80%")) saw_warn = 1;
+            if (strstr(line, "[CRIT] memory=91.0% threshold=90%")) saw_crit = 1;
+            CHECK(line[0] == '[' && strchr(line, 'T'), "log line ISO-8601 timestamp");
+        }
+        if (f) fclose(f);
+        CHECK(lines == 2, "exactly one log line per Alert");
+        CHECK(saw_warn && saw_crit, "log lines carry level/Metric/value/threshold");
+        remove(lg.path); rmdir(dir);
+    }
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

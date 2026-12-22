@@ -2,25 +2,29 @@
 #include <time.h>
 #include <unistd.h>
 
-static void fmt_metric(char *buf, size_t n, int has, double pct) {
-    if (has) snprintf(buf, n, "%5.1f%%", pct);
-    else snprintf(buf, n, "   --");
+static void metric_line(FILE *out, const char *label, int has, double pct,
+                        AlertState st, int color) {
+    const char *code = NULL;
+    if (color && st == ALERT_WARN) code = "\033[33m";
+    else if (color && st == ALERT_CRIT) code = "\033[31m";
+    if (code) fputs(code, out);
+    if (has) fprintf(out, "%-8s : %5.1f%% [%s]\n", label, pct, alert_level_name(st));
+    else fprintf(out, "%-8s :    -- [%s]\n", label, alert_level_name(st));
+    if (code) fputs("\033[0m", out);
 }
 
-void render_sample_plain(FILE *out, const char *source_label,
-                         const MetricValues *v) {
+void render_sample(FILE *out, const char *source_label,
+                   const MetricValues *v, const AlertStates *st,
+                   const char *last_alert, int color) {
     char host[128] = "?"; char tbuf[32] = "?";
-    char cpu[16], mem[16], disk[16];
-    time_t now = time(NULL);
-    struct tm tmv;
+    time_t now = time(NULL); struct tm tmv;
     if (gethostname(host, sizeof host) != 0) host[0] = '\0';
     if (localtime_r(&now, &tmv)) strftime(tbuf, sizeof tbuf, "%Y-%m-%d %H:%M:%S", &tmv);
-    fmt_metric(cpu, sizeof cpu, v->has_cpu, v->cpu_pct);
-    fmt_metric(mem, sizeof mem, v->has_mem, v->mem_pct);
-    fmt_metric(disk, sizeof disk, v->has_disk, v->disk_pct);
     fprintf(out, "ServMon -- Source: %s\n", source_label);
     fprintf(out, "Host: %s  Time: %s\n", host, tbuf);
-    fprintf(out, "CPU    : %s\n", cpu);
-    fprintf(out, "Memory : %s\n", mem);
-    fprintf(out, "Disk   : %s\n", disk);
+    metric_line(out, "CPU", v->has_cpu, v->cpu_pct, st->cpu, color);
+    metric_line(out, "Memory", v->has_mem, v->mem_pct, st->mem, color);
+    metric_line(out, "Disk", v->has_disk, v->disk_pct, st->disk, color);
+    if (last_alert && last_alert[0])
+        fprintf(out, "Last Alert: %s\n", last_alert);
 }

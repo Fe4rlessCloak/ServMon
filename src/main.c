@@ -4,8 +4,10 @@
 #include <time.h>
 #include <signal.h>
 #include <unistd.h>
+#include "alert.h"
 #include "config.h"
 #include "core.h"
+#include "eventlog.h"
 #include "source.h"
 #include "render.h"
 
@@ -36,11 +38,20 @@ int main(int argc, char **argv) {
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
+    /* Losing Alerts silently is unacceptable: unopenable log is fatal. */
+    EventLog lg;
+    if (eventlog_open(&lg, cfg.log_dir) != 0) {
+        fprintf(stderr, "servmon: cannot open event log in '%s'\n", cfg.log_dir);
+        return 1;
+    }
+
     Source src = source_platform();
     CoreState core; core_init(&core);
+    AlertStates alerts; alert_states_init(&alerts);
     int tty = isatty(STDOUT_FILENO);
     long limit = cfg.once ? 1 : cfg.samples; /* 0 = until interrupted */
     long count = 0;
+    char last_alert[128] = "";
 
     while (!stop_requested) {
         RawSample raw; MetricValues v;
@@ -49,13 +60,24 @@ int main(int argc, char **argv) {
             core_compute(&core, &raw, monotonic_ns(), &v);
             source_release(&src, &raw);
         } /* else: every Metric displays -- this Sample; loop continues */
+        AlertEvent ev[3];
+        int n = alert_update(&alerts, &v, &cfg, ev, 3);
+        for (int i = 0; i < n; i++) {
+            eventlog_write(&lg, &ev[i]);
+            snprintf(last_alert, sizeof last_alert, "[%s] %s=%.1f%% threshold=%g%%",
+                     alert_level_name(ev[i].to), alert_metric_name(ev[i].metric),
+                     ev[i].value, ev[i].threshold);
+        }
         if (tty && !cfg.once) fputs("\033[H\033[2J", stdout); /* redraw in place */
-        render_sample_plain(stdout, src.label, &v);
+        /* --once is always plain; loop colour only on a TTY. */
+        render_sample(stdout, src.label, &v, &alerts, last_alert,
+                      tty && !cfg.once);
         fflush(stdout);
         count++;
         if (limit > 0 && count >= limit) break;
         if (cfg.once) break;
         sleep_interval(cfg.interval_sec);
     }
+    eventlog_close(&lg);
     return 0;
 }
