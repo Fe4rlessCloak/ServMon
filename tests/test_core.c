@@ -10,6 +10,7 @@
 #include "../src/alert.h"
 #include "../src/eventlog.h"
 #include "../src/config.h"
+#include "../src/summary.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond, msg) do { checks++; if (!(cond)) { failures++; \
@@ -138,6 +139,42 @@ int main(void) {
         CHECK(lines == 2, "exactly one log line per Alert");
         CHECK(saw_warn && saw_crit, "log lines carry level/Metric/value/threshold");
         remove(lg.path); rmdir(dir);
+    }
+
+    /* --- ticket #6: Summary report aggregation --- */
+    {
+        Config cfg; config_defaults(&cfg); /* warn cpu/mem 80, disk 85 */
+        SummaryAgg agg; summary_init(&agg);
+        MetricValues mv; memset(&mv, 0, sizeof mv);
+        mv.has_cpu = 1; mv.has_mem = 1; mv.has_disk = 1;
+        mv.cpu_pct = 10; mv.mem_pct = 90; mv.disk_pct = 10;
+        summary_add(&agg, &mv, &cfg);
+        mv.cpu_pct = 20; mv.mem_pct = 10; mv.disk_pct = 30;
+        summary_add(&agg, &mv, &cfg);
+        mv.cpu_pct = 30; mv.has_mem = 0; mv.disk_pct = 20;
+        summary_add(&agg, &mv, &cfg); /* unavailable Metric not counted */
+        CHECK(agg.cpu.count == 3 && CLOSE(agg.cpu.sum / 3, 20.0) && CLOSE(agg.cpu.peak, 30),
+              "cpu average/peak/count over 3 Samples");
+        CHECK(agg.mem.count == 2 && CLOSE(agg.mem.sum / 2, 50.0) && CLOSE(agg.mem.peak, 90),
+              "memory aggregates skip -- Samples");
+        CHECK(agg.cpu.over_warn == 0 && agg.mem.over_warn == 1,
+              "over-warn counts pct >= warn threshold");
+        char dir[] = "/tmp/servmon-sum-XXXXXX";
+        CHECK(mkdtemp(dir) != NULL, "mkdtemp summary");
+        SummaryReport rep;
+        CHECK(summary_open(&rep, dir) == 0, "summary file opens");
+        summary_flush(&rep, &agg, 1); /* partial */
+        summary_close(&rep);
+        FILE *f = fopen(rep.path, "r"); CHECK(f != NULL, "summary readable");
+        char buf[2048]; size_t rd = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+        if (f) fclose(f); buf[rd] = '\0';
+        CHECK(strstr(buf, "Summary report") && strstr(buf, "(partial)"),
+              "report labelled partial");
+        CHECK(strstr(buf, "20.0%") && strstr(buf, "30.0%"), "cpu avg/peak in report");
+        CHECK(strstr(buf, "50.0%"), "memory over-warn % in report");
+        summary_reset(&agg);
+        CHECK(agg.cpu.count == 0 && agg.mem.count == 0, "window resets after report");
+        remove(rep.path); rmdir(dir);
     }
 
     printf("%d checks, %d failures\n", checks, failures);

@@ -15,13 +15,17 @@ static void metric_line(FILE *out, const char *label, int has, double pct,
 
 void render_sample(FILE *out, const char *source_label,
                    const MetricValues *v, const AlertStates *st,
-                   const char *last_alert, int color) {
+                   const char *last_alert, int color,
+                   long next_summary_in_sec) {
     char host[128] = "?"; char tbuf[32] = "?";
     time_t now = time(NULL); struct tm tmv;
     if (gethostname(host, sizeof host) != 0) host[0] = '\0';
     if (localtime_r(&now, &tmv)) strftime(tbuf, sizeof tbuf, "%Y-%m-%d %H:%M:%S", &tmv);
     fprintf(out, "ServMon -- Source: %s\n", source_label);
-    fprintf(out, "Host: %s  Time: %s\n", host, tbuf);
+    fprintf(out, "Host: %s  Time: %s", host, tbuf);
+    if (next_summary_in_sec >= 0)
+        fprintf(out, "  Next summary in: %lds", next_summary_in_sec);
+    fputc('\n', out);
     metric_line(out, "CPU", v->has_cpu, v->cpu_pct, st->cpu, color);
     metric_line(out, "Memory", v->has_mem, v->mem_pct, st->mem, color);
     metric_line(out, "Disk", v->has_disk, v->disk_pct, st->disk, color);

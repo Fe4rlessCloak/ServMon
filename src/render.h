@@ -11,6 +11,7 @@
  * state text [OK]/[WARN]/[CRIT] is always present. */
 void render_sample(FILE *out, const char *source_label,
                    const MetricValues *v, const AlertStates *st,
-                   const char *last_alert, int color);
+                   const char *last_alert, int color,
+                   long next_summary_in_sec); /* <0: omit countdown */
 
 #endif

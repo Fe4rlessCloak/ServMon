@@ -10,6 +10,7 @@
 #include "eventlog.h"
 #include "source.h"
 #include "render.h"
+#include "summary.h"
 
 static volatile sig_atomic_t stop_requested = 0;
 static void on_signal(int sig) { (void)sig; stop_requested = 1; }
@@ -44,20 +45,33 @@ int main(int argc, char **argv) {
         fprintf(stderr, "servmon: cannot open event log in '%s'\n", cfg.log_dir);
         return 1;
     }
+    SummaryReport sumrep; int have_summary = 0;
+    if (!cfg.once) {
+        if (summary_open(&sumrep, cfg.log_dir) != 0) {
+            fprintf(stderr, "servmon: cannot open summary file in '%s'\n", cfg.log_dir);
+            eventlog_close(&lg);
+            return 1;
+        }
+        have_summary = 1;
+    }
 
     Source src = source_platform();
     CoreState core; core_init(&core);
     AlertStates alerts; alert_states_init(&alerts);
+    SummaryAgg agg; summary_init(&agg);
     int tty = isatty(STDOUT_FILENO);
     long limit = cfg.once ? 1 : cfg.samples; /* 0 = until interrupted */
     long count = 0;
     char last_alert[128] = "";
+    int64_t window_ns = (int64_t)cfg.summary_interval_sec * 1000000000LL;
+    int64_t next_deadline = monotonic_ns() + window_ns;
 
     while (!stop_requested) {
         RawSample raw; MetricValues v;
+        int64_t now_ns = monotonic_ns();
         memset(&v, 0, sizeof v);
         if (source_read(&src, &raw) == 0) {
-            core_compute(&core, &raw, monotonic_ns(), &v);
+            core_compute(&core, &raw, now_ns, &v);
             source_release(&src, &raw);
         } /* else: every Metric displays -- this Sample; loop continues */
         AlertEvent ev[3];
@@ -68,16 +82,35 @@ int main(int argc, char **argv) {
                      alert_level_name(ev[i].to), alert_metric_name(ev[i].metric),
                      ev[i].value, ev[i].threshold);
         }
+        if (have_summary) summary_add(&agg, &v, &cfg);
         if (tty && !cfg.once) fputs("\033[H\033[2J", stdout); /* redraw in place */
+        long remain = -1;
+        if (have_summary) {
+            remain = (long)((next_deadline - now_ns + 999999999LL) / 1000000000LL);
+            if (remain < 0) remain = 0;
+        }
         /* --once is always plain; loop colour only on a TTY. */
         render_sample(stdout, src.label, &v, &alerts, last_alert,
-                      tty && !cfg.once);
+                      tty && !cfg.once, remain);
         fflush(stdout);
         count++;
+        if (have_summary && now_ns >= next_deadline) {
+            summary_flush(&sumrep, &agg, 0);
+            printf("Summary report written to %s\n", sumrep.path);
+            fflush(stdout);
+            summary_reset(&agg);
+            next_deadline = now_ns + window_ns;
+        }
         if (limit > 0 && count >= limit) break;
         if (cfg.once) break;
         sleep_interval(cfg.interval_sec);
     }
+    /* Early end (signal or --samples finish): partial-window report. */
+    if (have_summary && summary_total_count(&agg) > 0) {
+        summary_flush(&sumrep, &agg, 1);
+        printf("Summary report written to %s\n", sumrep.path);
+    }
+    if (have_summary) summary_close(&sumrep);
     eventlog_close(&lg);
     return 0;
 }

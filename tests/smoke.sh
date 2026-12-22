@@ -36,5 +36,17 @@ tmp4=$(mktemp -d)
 ./servmon --samples 3 --interval 0.2 --mem-warn 5 --mem-crit 10 --log-dir "$tmp4" > "$tmp4/out.txt" || { echo "FAIL: alert loop"; fail=1; }
 logf=$(ls "$tmp4"/servmon-*.log | head -1)
 [ "$(grep -c '\[CRIT\] memory=' "$logf")" = 1 ] || { echo "FAIL: repeated state must log once"; fail=1; }
+# --- ticket #6: periodic Summary reports ---
+tmp5=$(mktemp -d); trap 'rm -rf "$tmp" "$tmp2" "$tmp3" "$tmp4" "$tmp5"' EXIT
+./servmon --samples 4 --interval 0.2 --summary-interval 60 --log-dir "$tmp5" > "$tmp5/out.txt" || { echo "FAIL: summary run"; fail=1; }
+grep -q "Next summary in:" "$tmp5/out.txt" || { echo "FAIL: header countdown missing"; fail=1; }
+sumf=$(ls "$tmp5"/servmon-summary-*.txt 2>/dev/null | head -1)
+[ -n "$sumf" ] || { echo "FAIL: summary file not created"; fail=1; }
+grep -q "(partial)" "$sumf" || { echo "FAIL: early finish must flush partial report"; fail=1; }
+grep -q "Summary report written" "$tmp5/out.txt" || { echo "FAIL: terminal notice missing"; fail=1; }
+./servmon --samples 6 --interval 0.3 --summary-interval 1 --log-dir "$tmp5" > "$tmp5/out2.txt" || { echo "FAIL: windowed run"; fail=1; }
+sumf=$(ls -t "$tmp5"/servmon-summary-*.txt | head -1)
+nfull=$(grep -c '^Summary report' "$sumf" | cat); [ "$nfull" -ge 2 ] 2>/dev/null || { echo "FAIL: expected full+partial windows, got $nfull"; fail=1; }
+grep -q '^Summary report.*(partial)' "$sumf" || { echo "FAIL: final window partial"; fail=1; }
 [ $fail -eq 0 ] && echo "smoke: PASS" || echo "smoke: FAIL"
 exit $fail

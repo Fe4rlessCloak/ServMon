@@ -12,9 +12,9 @@ else
 $(error unsupported platform: $(UNAME_S) -- expected Darwin or Linux)
 endif
 
-CORE_SRC := src/core.c src/config.c src/render.c src/alert.c src/eventlog.c
+CORE_SRC := src/core.c src/config.c src/render.c src/alert.c src/eventlog.c src/summary.c
 SRCS     := src/main.c $(CORE_SRC) $(SOURCE_SRC)
-HDRS     := src/source.h src/core.h src/config.h src/render.h src/alert.h src/eventlog.h
+HDRS     := src/source.h src/core.h src/config.h src/render.h src/alert.h src/eventlog.h src/summary.h
 
 all: servmon
 
@@ -22,7 +22,7 @@ servmon: $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDLIBS)
 
 test: servmon
-	$(CC) $(CFLAGS) -o tests/test_core tests/test_core.c src/core.c src/alert.c src/eventlog.c src/config.c -lm
+	$(CC) $(CFLAGS) -o tests/test_core tests/test_core.c src/core.c src/alert.c src/eventlog.c src/config.c src/summary.c -lm
 	./tests/test_core
 	sh tests/smoke.sh
 
