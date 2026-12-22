@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="1180" viewBox="0 0 1050 1180" font-family="Menlo, monospace">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+      <path d="M0,0 L10,4 L0,8 z" fill="#222"/>
+    </marker>
+    <style>
+      .box { fill:#eef3fb; stroke:#22406b; stroke-width:2; }
+      .warn { fill:#fdf3e3; stroke:#7a5510; stroke-width:2; }
+      .t { font-size:19px; fill:#16283f; text-anchor:middle; }
+      .ts { font-size:13px; fill:#3c5878; text-anchor:middle; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1050" height="1180" fill="#ffffff"/>
+  <text x="30" y="44" font-size="26" font-weight="bold" fill="#16283f" text-anchor="start">ServMon data flow (per Sample)</text>
+
+  <rect class="box" x="300" y="80" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="114">1. Source.read</text>
+  <text class="ts" x="510" y="140">raw cumulative counters (RawSample)</text>
+
+  <rect class="warn" x="300" y="210" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="244">2. Metric available?</text>
+  <text class="ts" x="510" y="270">ok flag set by Source</text>
+  <rect class="warn" x="780" y="210" width="240" height="80" rx="10"/>
+  <text class="t" x="900" y="240">no → display --</text>
+  <text class="ts" x="900" y="264">never Alerts</text>
+  <path d="M720,250 L776,250" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+
+  <rect class="box" x="300" y="340" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="374">3. core_compute</text>
+  <text class="ts" x="510" y="400">deltas vs previous Sample → %</text>
+
+  <rect class="box" x="300" y="470" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="504">4. alert_update (hysteresis)</text>
+  <text class="ts" x="510" y="530">state change → eventlog_write (1 line)</text>
+
+  <rect class="box" x="300" y="600" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="634">5. summary_add</text>
+  <text class="ts" x="510" y="660">avg / peak / count / % ≥ warn</text>
+
+  <rect class="box" x="300" y="730" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="764">6. render_sample</text>
+  <text class="ts" x="510" y="790">dashboard: TTY redraw · pipe plain</text>
+
+  <rect class="warn" x="300" y="860" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="894">7. window elapsed / shutdown?</text>
+  <text class="ts" x="510" y="920">yes → summary_flush (partial if early)</text>
+
+  <rect class="box" x="300" y="990" width="420" height="80" rx="10"/>
+  <text class="t" x="510" y="1024">8. --samples done or signal?</text>
+  <text class="ts" x="510" y="1050">yes → close logs, exit 0</text>
+
+  <path d="M510,160 L510,206" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,290 L510,336" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,420 L510,466" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,550 L510,596" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,680 L510,726" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,810 L510,856" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M510,940 L510,986" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <path d="M300,1030 L124,1030" stroke="#222" stroke-width="3"/>
+  <path d="M120,1030 L120,124" stroke="#222" stroke-width="3"/>
+  <path d="M120,120 L296,120" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
+  <text class="ts" x="205" y="1018">loop (default 2 s)</text>
+  <text class="ts" x="510" y="1130">--once = exactly one pass, always plain text.</text>
+</svg>

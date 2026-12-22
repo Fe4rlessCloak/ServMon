@@ -1,0 +1,11 @@
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:16
+CPU      :    -- [OK]
+Memory   :  60.9% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 31703 Brave Browser Helper (Ap    --   5.8%
+ 19203 Brave Browser Helper (Ap    --   5.0%
+ 29700 opencode-cli                --   3.6%
+ 31609 Brave Browser Helper (Ap    --   2.4%
+ 18988 Brave Browser Helper (Ap    --   2.2%

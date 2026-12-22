@@ -1,9 +1,12 @@
 # Design documents
 
-Deliverables for the Design & Planning component (5 marks, 20%), to be produced during the design/grilling session and kept consistent with the implementation:
+Deliverables for the Design & Planning component (5 marks, 20%), kept
+consistent with the implementation:
 
-- Architecture diagram (hand-drawn or digital)
-- Data flow diagram
-- Written system design document (1–2 pages)
+- `system-design.md` — written system design document (Spec #1)
+- `architecture.mmd` / `architecture.svg` / `architecture.png` — architecture diagram
+- `data-flow.mmd` / `data-flow.svg` / `data-flow.png` — data flow diagram
 
-Status: not yet drafted.
+Status: drafted during implementation of Spec #1 (tickets #3–#8);
+module names match `src/` as built. Demo captures live in
+`../demo/`, test evidence in `../testing/test-results.md`.

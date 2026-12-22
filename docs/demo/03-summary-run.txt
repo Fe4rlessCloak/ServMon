@@ -1,0 +1,56 @@
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:17  Next summary in: 2s
+CPU      :    -- [OK]
+Memory   :  60.9% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 31703 Brave Browser Helper (Ap    --   5.8%
+ 19203 Brave Browser Helper (Ap    --   5.0%
+ 29700 opencode-cli                --   3.6%
+ 31609 Brave Browser Helper (Ap    --   2.4%
+ 18988 Brave Browser Helper (Ap    --   2.2%
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:18  Next summary in: 2s
+CPU      :  20.1% [OK]
+Memory   :  60.9% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 29687 OpenCode                   0.2%   1.1%
+  3811 Code                       0.1%   0.7%
+ 31123 OrbStack                   0.1%   0.6%
+ 32906 mdworker_shared            0.0%   0.1%
+ 29576 com.apple.appkit.xpc.ope   0.0%   0.2%
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:18  Next summary in: 1s
+CPU      :  20.9% [OK]
+Memory   :  61.0% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 29687 OpenCode                   0.7%   1.1%
+ 31609 Brave Browser Helper (Ap   0.1%   2.4%
+ 32890 mdworker_shared            0.1%   0.1%
+ 32891 mdworker_shared            0.1%   0.1%
+ 32906 mdworker_shared            0.0%   0.1%
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:19  Next summary in: 1s
+CPU      :  17.7% [OK]
+Memory   :  60.9% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 29687 OpenCode                   0.8%   1.1%
+ 31609 Brave Browser Helper (Ap   0.1%   2.4%
+ 29700 opencode-cli               0.1%   3.6%
+ 31703 Brave Browser Helper (Ap   0.0%   5.8%
+ 19203 Brave Browser Helper (Ap   0.0%   5.0%
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:19  Next summary in: 0s
+CPU      :  15.4% [OK]
+Memory   :  60.9% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 29687 OpenCode                   0.9%   1.1%
+ 31609 Brave Browser Helper (Ap   0.1%   2.4%
+ 31703 Brave Browser Helper (Ap   0.0%   5.8%
+ 32736 mdworker_shared            0.0%   0.1%
+ 19203 Brave Browser Helper (Ap   0.0%   5.0%
+Summary report written to /private/var/folders/9s/8cjdkzds4gg3cl7zl2r1mbfr0000gn/T/opencode/servmon-demo/summary/servmon-summary-20261222-203517.txt
