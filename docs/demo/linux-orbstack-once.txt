@@ -1,0 +1,11 @@
+ServMon -- Source: Linux (/proc)
+Host: servmon  Time: 2026-12-22 22:44:07
+CPU      :    -- [OK]
+Memory   :  17.8% [OK]
+Disk     :   2.8% [OK]
+Top processes:
+    14 orbstack-agent:             --   0.7%
+   120 systemd-journal             --   0.7%
+     1 systemd                     --   0.7%
+  1834 systemd                     --   0.6%
+  1886 systemd                     --   0.6%

@@ -47,8 +47,9 @@ terminal images); test cases and results are in
 
 Use a persistent Ubuntu VM for the primary Linux demo. Its `/proc`
 includes the VM's processes and the toolchain persists between sessions.
-These Linux commands were exercised in Ubuntu Docker. OrbStack validation
-is still pending.
+These commands were exercised in an OrbStack VM (Ubuntu 24.04, arm64) on
+2026-12-22; see the [OrbStack capture](docs/demo/linux-orbstack-once.txt)
+and [test results](docs/testing/test-results.md#linux-source-issue-2).
 
 In the VM, install the toolchain once from a root shell.
 

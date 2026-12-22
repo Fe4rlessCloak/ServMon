@@ -19,7 +19,7 @@ static FILE *open_proc_file(int dir, const char *name) {
 }
 
 /* Consume one unsigned decimal field, rejecting signs and partial tokens. */
-static int counter(char **cursor, uint64_t *out) {
+static int parse_u64_field(char **cursor, uint64_t *out) {
     char *p = *cursor;
     while (isspace((unsigned char)*p)) p++;
     if (!isdigit((unsigned char)*p)) return 0;
@@ -40,10 +40,10 @@ static int read_cpu(int root, CpuTicks *cpu) {
     if (ok) {
         char *p = line + 3;
         /* Ignore guest fields already included in user and nice. */
-        ok = counter(&p, &cpu->user) && counter(&p, &cpu->nice) &&
-             counter(&p, &cpu->system) && counter(&p, &cpu->idle) &&
-             counter(&p, &cpu->iowait) && counter(&p, &cpu->irq) &&
-             counter(&p, &cpu->softirq) && counter(&p, &cpu->steal);
+        ok = parse_u64_field(&p, &cpu->user) && parse_u64_field(&p, &cpu->nice) &&
+             parse_u64_field(&p, &cpu->system) && parse_u64_field(&p, &cpu->idle) &&
+             parse_u64_field(&p, &cpu->iowait) && parse_u64_field(&p, &cpu->irq) &&
+             parse_u64_field(&p, &cpu->softirq) && parse_u64_field(&p, &cpu->steal);
     }
     free(line);
     fclose(f);
@@ -52,7 +52,7 @@ static int read_cpu(int root, CpuTicks *cpu) {
 
 static int kb_to_bytes(char *p, uint64_t *bytes) {
     uint64_t kb;
-    if (!counter(&p, &kb) || kb > UINT64_MAX / 1024) return 0;
+    if (!parse_u64_field(&p, &kb) || kb > UINT64_MAX / 1024) return 0;
     p += strspn(p, " \t");
     if (strncmp(p, "kB", 2) || p[2 + strspn(p + 2, " \t\r\n")]) return 0;
     *bytes = kb * 1024;
@@ -74,14 +74,13 @@ static int read_memory(int root, MemRaw *mem) {
     }
     free(line);
     fclose(f);
-    return total && available && mem->total_bytes > 0 &&
-           mem->available_bytes <= mem->total_bytes;
+    return total && available;
 }
 
-static int parse_process_time(char *stat, uint64_t hz, ProcRaw *proc) {
+static int parse_process_time(char *stat, uint64_t ticks_per_sec, ProcRaw *proc) {
     /* Field 2 (comm) can contain spaces, closing parentheses and newlines. */
     uint64_t pid, user, system;
-    if (!counter(&stat, &pid) || pid != (uint64_t)proc->pid || strncmp(stat, " (", 2))
+    if (!parse_u64_field(&stat, &pid) || pid != (uint64_t)proc->pid || strncmp(stat, " (", 2))
         return 0;
     char *p = strrchr(stat, ')');
     if (!p || p[1] != ' ') return 0;
@@ -90,23 +89,23 @@ static int parse_process_time(char *stat, uint64_t hz, ProcRaw *proc) {
         p += strcspn(p, " \t");
         p += strspn(p, " \t");
     }
-    if (!counter(&p, &user) || !counter(&p, &system) || user > UINT64_MAX - system)
+    if (!parse_u64_field(&p, &user) || !parse_u64_field(&p, &system) || user > UINT64_MAX - system)
         return 0;
     /* Split whole seconds first so long-lived processes don't overflow. */
     uint64_t ticks = user + system;
-    uint64_t fraction = (ticks % hz) * 1000000000 / hz;
-    if (ticks / hz > (UINT64_MAX - fraction) / 1000000000) return 0;
-    proc->cpu_time_ns = ticks / hz * 1000000000 + fraction;
+    uint64_t fraction = (ticks % ticks_per_sec) * 1000000000 / ticks_per_sec;
+    if (ticks / ticks_per_sec > (UINT64_MAX - fraction) / 1000000000) return 0;
+    proc->cpu_time_ns = ticks / ticks_per_sec * 1000000000 + fraction;
     return 1;
 }
 
-static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
+static int read_process(int dir, uint64_t ticks_per_sec, ProcRaw *proc) {
     FILE *f = open_proc_file(dir, "stat");
     if (!f) return 0;
     char *line = NULL;
     size_t cap = 0;
     int ok = getdelim(&line, &cap, '\0', f) > 0 && !ferror(f) &&
-             parse_process_time(line, hz, proc);
+             parse_process_time(line, ticks_per_sec, proc);
     fclose(f);
     int have_name = 0, rss = 0, kernel_thread = 0;
     if (ok && (f = open_proc_file(dir, "status"))) {
@@ -123,7 +122,7 @@ static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
             } else if (!strncmp(line, "Kthread:", 8)) {
                 char *p = line + 8;
                 uint64_t flag;
-                kernel_thread = counter(&p, &flag) && flag == 1 && !p[strspn(p, " \t\r\n")];
+                kernel_thread = parse_u64_field(&p, &flag) && flag == 1 && !p[strspn(p, " \t\r\n")];
             } else if (!strncmp(line, "VmRSS:", 6)) {
                 rss = kb_to_bytes(line + 6, &proc->resident_bytes);
                 if (!rss) { ok = 0; break; }
@@ -139,8 +138,8 @@ static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
 }
 
 static void fill_procs(DIR *root, RawSample *out) {
-    long hz = sysconf(_SC_CLK_TCK);
-    if (hz <= 0 || hz > INT_MAX) return;
+    long ticks_per_sec = sysconf(_SC_CLK_TCK);
+    if (ticks_per_sec <= 0 || ticks_per_sec > INT_MAX) return;
     ProcRaw *arr = NULL;
     size_t count = 0, cap = 0;
     for (;;) {
@@ -152,12 +151,12 @@ static void fill_procs(DIR *root, RawSample *out) {
         }
         char *p = entry->d_name;
         uint64_t pid;
-        if (*p < '1' || *p > '9' || !counter(&p, &pid) || *p || pid > INT_MAX)
+        if (*p < '1' || *p > '9' || !parse_u64_field(&p, &pid) || *p || pid > INT_MAX)
             continue;
         int dir = openat(dirfd(root), entry->d_name, O_RDONLY | O_DIRECTORY);
         if (dir < 0) continue;
         ProcRaw proc = { .pid = (int)pid };
-        int ok = read_process(dir, hz, &proc);
+        int ok = read_process(dir, ticks_per_sec, &proc);
         close(dir);
         if (!ok) continue; /* Process vanished or became unreadable. */
         if (count == cap) {

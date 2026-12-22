@@ -2,32 +2,35 @@
 
 ## Linux Source (Issue #2)
 
-Tested on 2026-12-22 with Docker Desktop, Ubuntu 24.04.5 LTS (x86_64),
-GCC 13.3.0 and the Windows checkout mounted at `/work`.
-See the [build and run commands](../../README.md#linux--docker-fallback).
+Tested on 2026-12-22 in Docker (Ubuntu 24.04, repository bind-mounted
+at `/work`) and in an OrbStack VM (Ubuntu 24.04.5 LTS, arm64, host
+`servmon`), both with GCC 13.3.0, and re-checked with a fresh macOS run
+for Parity. See the [build and run commands](../../README.md#linux--docker-fallback).
 
 | Case | Observed result |
 |---|---|
-| Clean build and `make test` | PASS. 36 Linux Source checks, 86 shared core checks, 0 failures and `smoke: PASS`. |
-| Aggregate CPU and memory fixtures | PASS. All eight counters, including a value above 32 bits, matched. Guest and per-CPU fields were ignored. Reordered memory fields and zero available memory worked. |
+| Clean build and `make test` | PASS in both Linux environments. 47 Linux Source checks, 86 shared core checks (133 total), 0 failures and `smoke: PASS`. |
+| Aggregate CPU and memory fixtures | PASS. All eight counters, including a value above 32 bits, matched. Guest and per-CPU fields were ignored. Reordered memory fields and zero available memory worked. Memory values are returned raw — including `available > total` and `total == 0`, which the shared core guards — with no Source-side validity filtering. |
 | Invalid or absent inputs | PASS. Truncated, negative and overflowing counters, missing keys and wrong units left the affected Metric unavailable. A subsequent valid Sample recovered. |
 | PID fixtures | PASS. The status name survived spaces and a misleading command in stat. 75 ticks at 100 Hz gave 750000000 ns. 17 kB RSS gave 17408 bytes. Nonnumeric entries were ignored. |
 | Vanishing process | PASS. A listed PID with no status file was skipped. Restoring status returned both processes. A FIFO synchronized removal of one PID directory while its stat was open. Only the surviving PID remained. |
 | Malformed processes | PASS. A terminal escape in a name became `?`. Negative RSS, missing status and truncated stat were skipped without losing system CPU. |
-| Fixture safety | PASS. The 36 checks also ran as the unprivileged user `nobody` and separately with AddressSanitizer and UndefinedBehaviorSanitizer enabled. |
+| Fixture safety | PASS. The 47 checks also ran as the unprivileged user `nobody` and separately with AddressSanitizer and UndefinedBehaviorSanitizer enabled. |
 | Root disk | PASS. Block count and size matched `statvfs("/")`. Disk stayed available even with the fixture root removed. |
 | [Real Docker --once](../demo/linux-docker-once.txt) | PASS. Plain Linux header, CPU `--`, Memory 23.0%, Disk 0.2%, two visible processes, exit 0. |
 | `./servmon --samples 3 --interval 0.2` | PASS. Three plain Samples, CPU and continuing process CPU numeric after the first, partial Summary report, exit 0. |
 | Interactive `./servmon` | PASS. In-place redraw, Ctrl-C, partial report with 22 memory and disk Samples and 21 CPU values, exit 0. |
+| [Real OrbStack VM --once](../demo/linux-orbstack-once.txt) | PASS. Plain Linux header (`Linux (/proc)`), CPU `--`, Memory and Disk percentages with states, VM process rows, exit 0. |
+| OrbStack `./servmon --samples 3 --interval 0.2` | PASS. Three plain Samples, CPU and continuing process CPU numeric after the first, partial Summary report, exit 0. |
 
-**Parity** with the [existing macOS capture](../demo/01-once.txt)
-holds for the Source header, host and time, CPU/Memory/Disk order and
-state labels, and PID/name/CPU/memory columns. Both captures show
-`--` for CPU before a predecessor exists. Values and visible process
-counts vary by environment. No new macOS run was performed.
-
-**Pending** — OrbStack VM build, smoke suite, `--once` capture and
-bounded loop. Docker results cover only the container environment.
+**Parity** with macOS holds for the Source header, host and time,
+CPU/Memory/Disk order and state labels, and PID/name/CPU/memory columns.
+Both show `--` for CPU before a predecessor exists. Values and visible
+process counts vary by environment. Verified against a fresh macOS run
+on 2026-12-22 (86 core checks, `smoke: PASS`, header
+`macOS (sysctl/Mach)`, CPU `--`, Memory/Disk percentages, process rows)
+compared for meaning with the [OrbStack capture](../demo/linux-orbstack-once.txt)
+and the [existing macOS capture](../demo/01-once.txt) — not for equal numbers.
 
 ## Shared core and macOS Source (Spec #1)
 

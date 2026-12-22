@@ -59,6 +59,14 @@ int main(void) {
     CHECK(source_read(&src, &raw) == 0 && raw.ok_cpu && raw.ok_mem);
     CHECK(raw.mem.available_bytes == 0);
     source_release(&src, &raw);
+    fixture("meminfo", "MemTotal: 42 kB\nMemAvailable: 100 kB\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.ok_cpu && raw.ok_mem);
+    CHECK(raw.mem.total_bytes == 42 * 1024 && raw.mem.available_bytes == 100 * 1024);
+    source_release(&src, &raw);
+    fixture("meminfo", "MemTotal: 0 kB\nMemAvailable: 0 kB\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.ok_cpu && raw.ok_mem);
+    CHECK(raw.mem.total_bytes == 0 && raw.mem.available_bytes == 0);
+    source_release(&src, &raw);
 
     /* Fields 14 and 15 are utime and stime. comm may contain ')' or LF. */
     CHECK(mkdir("42", 0700) == 0 && mkdir("43", 0700) == 0);

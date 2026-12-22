@@ -3,8 +3,8 @@
 set -u
 fail=0
 case "$(uname -s)" in
-    Linux) label='Linux (/proc)' ;;
-    Darwin) label='macOS (sysctl/Mach)' ;;
+    Linux) label='Linux (/proc)'; mem_warn=0; mem_crit=0.01 ;;
+    Darwin) label='macOS (sysctl/Mach)'; mem_warn=5; mem_crit=10 ;;
     *) echo "FAIL: unsupported platform"; exit 1 ;;
 esac
 out=$(./servmon --once) || { echo "FAIL: --once exit code"; fail=1; }
@@ -34,16 +34,16 @@ pid=$!; sleep 1; kill -INT $pid; wait $pid; rc=$?
 [ $rc -eq 0 ] || { echo "FAIL: SIGINT exit code $rc (want 0)"; fail=1; }
 # --- ticket #5: threshold Alerts + event log ---
 tmp3=$(mktemp -d); trap 'rm -rf "$tmp" "$tmp2" "$tmp3" "$tmp4"' EXIT
-# A lightly loaded Linux VM can use less than 10% of its memory.
-./servmon --once --mem-warn 0 --mem-crit 0.01 --log-dir "$tmp3" > "$tmp3/out.txt" || { echo "FAIL: alert --once"; fail=1; }
+# Linux only (0/0.01): a lightly loaded Linux VM can use less than 10% of its memory. Darwin keeps 5/10.
+./servmon --once --mem-warn "$mem_warn" --mem-crit "$mem_crit" --log-dir "$tmp3" > "$tmp3/out.txt" || { echo "FAIL: alert --once"; fail=1; }
 grep -q '\[CRIT\]' "$tmp3/out.txt" || { echo "FAIL: dashboard state text CRIT missing"; fail=1; }
 logf=$(ls "$tmp3"/servmon-*.log 2>/dev/null | head -1)
 [ -n "$logf" ] || { echo "FAIL: event log not created"; fail=1; }
-grep -q '\[CRIT\] memory=.*% threshold=0\.01%' "$logf" || { echo "FAIL: CRIT log line shape"; fail=1; }
+grep -Eq '\[CRIT\] memory=.*%' "$logf" && grep -qF "threshold=$mem_crit%" "$logf" || { echo "FAIL: CRIT log line shape"; fail=1; }
 touch "$tmp3/afile"
 ./servmon --once --log-dir "$tmp3/afile/sub" 2>/dev/null; [ $? -eq 1 ] || { echo "FAIL: unopenable log must exit 1"; fail=1; }
 tmp4=$(mktemp -d)
-./servmon --samples 3 --interval 0.2 --mem-warn 0 --mem-crit 0.01 --log-dir "$tmp4" > "$tmp4/out.txt" || { echo "FAIL: alert loop"; fail=1; }
+./servmon --samples 3 --interval 0.2 --mem-warn "$mem_warn" --mem-crit "$mem_crit" --log-dir "$tmp4" > "$tmp4/out.txt" || { echo "FAIL: alert loop"; fail=1; }
 logf=$(ls "$tmp4"/servmon-*.log | head -1)
 [ "$(grep -c '\[CRIT\] memory=' "$logf")" = 1 ] || { echo "FAIL: repeated state must log once"; fail=1; }
 # --- ticket #6: periodic Summary reports ---
