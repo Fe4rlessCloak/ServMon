@@ -167,7 +167,8 @@ int main(void) {
         summary_close(&rep);
         FILE *f = fopen(rep.path, "r"); CHECK(f != NULL, "summary readable");
         char buf[2048]; size_t rd = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
-        if (f) fclose(f); buf[rd] = '\0';
+        if (f) fclose(f);
+        buf[rd] = '\0';
         CHECK(strstr(buf, "Summary report") && strstr(buf, "(partial)"),
               "report labelled partial");
         CHECK(strstr(buf, "20.0%") && strstr(buf, "30.0%"), "cpu avg/peak in report");
@@ -259,7 +260,8 @@ int main(void) {
               "e2e: Alerts only on computed transitions (s3: cpu recovery + mem warn)");
         FILE *f = fopen(elog.path, "r"); CHECK(f != NULL, "e2e log readable");
         char buf[1024]; size_t rd = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
-        if (f) fclose(f); buf[rd] = '\0';
+        if (f) fclose(f);
+        buf[rd] = '\0';
         CHECK(strstr(buf, "[WARN] cpu=15.0% threshold=10%"),
               "e2e: log line from computed CPU delta");
         CHECK(strstr(buf, "[WARN] memory=85.0% threshold=80%"),
