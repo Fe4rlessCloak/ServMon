@@ -4,7 +4,7 @@ flowchart LR
     MAIN --> SRC
     subgraph SRCBOX["Source (one per platform build)"]
         SM[src/source_macos.c<br/>Mach ticks - sysctl/vm_stat<br/>statfs - libproc]
-        SL[src/source_linux.c<br/>/proc - Issue #2 partner]
+        SL["src/source_linux.c<br/>/proc/stat + /proc/meminfo<br/>/proc/PID/stat + /proc/PID/status<br/>statvfs on /"]
         SM -.->|same contract| SRCIF[/"Source contract<br/>raw cumulative values"/]
         SL -.-> SRCIF
     end

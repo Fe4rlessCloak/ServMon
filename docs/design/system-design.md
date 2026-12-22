@@ -24,8 +24,7 @@ counters differs.
 ## 2. Architecture
 
 One C11 binary per platform, built by the `Makefile`, which selects
-exactly one Source implementation per target OS (macOS today; the
-Linux `/proc` Source plugs into the same contract under Issue #2).
+exactly one Source implementation per target OS (Linux or macOS).
 Colour uses ANSI escapes only — no curses dependency (ADR-0001).
 
 | Module (as built) | Responsibility |
@@ -33,6 +32,7 @@ Colour uses ANSI escapes only — no curses dependency (ADR-0001).
 | `src/main.c` | Sampling loop, signal handling, wiring: read → compute → Alert → log → aggregate → render |
 | `src/config.c` | CLI flags and validation (warn < crit, 0–100, positive intervals); invalid input exits 2 with usage |
 | `src/source.h` + `src/source_macos.c` | The Source contract and the macOS Source (Mach CPU ticks, `sysctl`/`vm_statistics64` memory, `statfs` disk, `libproc` processes); returns raw cumulative values only |
+| `src/source_linux.c` | Linux Source for CPU, memory, process counters and root disk blocks |
 | `src/core.c` | All percentage mathematics, exactly once: CPU/memory/disk deltas and ratios, per-process CPU % (delta ÷ wall-clock interval) and memory %, ranking |
 | `src/alert.c` | Threshold state machines with 2-point hysteresis; an Alert event is emitted only on state change |
 | `src/eventlog.c` | Timestamped event log file, one line per Alert state change |
@@ -54,6 +54,21 @@ aggregator for the current window. The renderer prints the dashboard.
 after N iterations.
 
 See `data-flow.mmd` / `data-flow.png`.
+
+### Linux Source inputs
+
+| Input | Fields returned to the core |
+|---|---|
+| `/proc/stat` | First `cpu` line across all CPUs. User and nice count normal and low-priority user time, system counts kernel time, idle and iowait count idle time and I/O waits, irq and softirq count interrupt handling, and steal counts time withheld by the hypervisor. Guest time is already included in user and nice. |
+| `/proc/meminfo` | `MemTotal` (usable RAM) and `MemAvailable` (estimated RAM available without swapping), converted from kB to bytes by multiplying by 1024. |
+| `statvfs("/")` | `f_blocks` total, `f_bfree` free including reserved blocks, `f_bavail` available to ordinary users, and `f_frsize` bytes per block. Procfs does not give root filesystem capacity. |
+| `/proc/<pid>/stat` | After the parenthesized command, locate fields 14 and 15 (`utime` and `stime`). Convert their cumulative sum from ticks to nanoseconds using `sysconf(_SC_CLK_TCK)`. |
+| `/proc/<pid>/status` | `Name` supplies the display name within kernel and Source length limits. `VmRSS` gives resident memory in kB, converted to bytes. |
+
+The Source scans numeric PID directories and skips incomplete or vanished
+entries. Each Sample owns its process array until `source_release`.
+Tests pass a temporary directory to `source_linux`. Only procfs inputs
+change, so disk always describes `/`.
 
 ## 4. Metric formulas (core-owned)
 

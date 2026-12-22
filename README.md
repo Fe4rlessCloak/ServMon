@@ -45,8 +45,56 @@ terminal images); test cases and results are in
 
 ## Linux — OrbStack VM
 
-<!-- Instructions owned by Issue #2 (Linux Source). Reserved heading. -->
+Use a persistent Ubuntu VM for the primary Linux demo. Its `/proc`
+includes the VM's processes and the toolchain persists between sessions.
+These commands were exercised in an OrbStack VM (Ubuntu 24.04, arm64) on
+2026-12-22; see the [OrbStack capture](docs/demo/linux-orbstack-once.txt)
+and [test results](docs/testing/test-results.md#linux-source-issue-2).
+
+In the VM, install the toolchain once from a root shell.
+
+```sh
+apt-get update -qq
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential
+```
+
+From the repository root in the VM, as a regular user, rebuild for
+Linux even if the shared directory contains a macOS binary.
+
+```sh
+make clean && make && make test
+./servmon --once
+./servmon --samples 3 --interval 0.2
+./servmon                         # Ctrl-C to quit
+```
 
 ## Linux — Docker fallback
 
-<!-- Instructions owned by Issue #2 (Linux Source). Reserved heading. -->
+In PowerShell at the repository root, with Docker Desktop running Linux
+containers, start a named Ubuntu container and install the compiler once.
+The bind mount keeps edits, build products and logs in this checkout.
+
+```powershell
+docker run -d --name servmon-issue2 --mount "type=bind,src=$PWD,dst=/work" -w /work ubuntu:24.04 sleep infinity
+docker exec servmon-issue2 bash -ec 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential > /tmp/install.log && gcc --version'
+```
+
+While that container is running, repeat these commands after edits.
+
+```powershell
+docker exec servmon-issue2 bash -ec 'make clean && make && make test'
+docker exec servmon-issue2 ./servmon --once
+docker exec servmon-issue2 ./servmon --samples 3 --interval 0.2
+docker exec -it servmon-issue2 ./servmon   # Ctrl-C to quit
+```
+
+After the session, remove the temporary container with
+`docker rm -f servmon-issue2`. This leaves the checkout intact.
+
+Expect `ServMon -- Source: Linux (/proc)`, CPU `--` on the first Sample,
+then numeric CPU percentages. Container `/proc` reflects the container
+environment. The process list can be short, system counters can cover
+the Docker VM, and disk usage describes the container's `/`. Treat these
+values as illustrative. See the [Docker capture](docs/demo/linux-docker-once.txt),
+[Linux input fields](docs/design/system-design.md#linux-source-inputs)
+and [test results](docs/testing/test-results.md#linux-source-issue-2).

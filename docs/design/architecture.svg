@@ -13,7 +13,7 @@
     </style>
   </defs>
   <rect x="0" y="0" width="1560" height="860" fill="#ffffff"/>
-  <text x="30" y="44" font-size="26" font-weight="bold" fill="#16283f" text-anchor="start">ServMon architecture (Spec #1, modules as built)</text>
+  <text x="30" y="44" font-size="26" font-weight="bold" fill="#16283f" text-anchor="start">ServMon architecture</text>
 
   <!-- Row 1 -->
   <rect class="box" x="30" y="120" width="210" height="96"/>
@@ -28,14 +28,15 @@
 
   <!-- Source group -->
   <rect x="590" y="84" width="330" height="252" fill="none" stroke="#1d6b3a" stroke-width="2" stroke-dasharray="8 5" rx="12"/>
-  <text class="lbl" x="606" y="112">Source — one per platform build</text>
+  <text class="lbl" x="606" y="112">Source — one per platform</text>
   <rect class="src" x="610" y="126" width="290" height="76"/>
   <text class="t" x="755" y="156">source_macos.c</text>
   <text class="ts" x="755" y="180">Mach · sysctl · statfs · libproc</text>
   <rect class="src" x="610" y="214" width="290" height="76"/>
-  <text class="t" x="755" y="244">source_linux.c — Issue #2</text>
-  <text class="ts" x="755" y="268">/proc parsing (partner)</text>
-  <text class="ts" x="755" y="322" font-style="italic">Source contract: raw cumulative values only</text>
+  <text class="t" x="755" y="236">source_linux.c</text>
+  <text class="ts" x="755" y="258">/proc/stat · /proc/meminfo</text>
+  <text class="ts" x="755" y="278">/proc/PID/{stat,status} · statvfs /</text>
+  <text class="ts" x="755" y="322" font-style="italic">Source contract · raw values only</text>
 
   <rect class="box" x="980" y="120" width="220" height="96"/>
   <text class="t" x="1090" y="158">core.c</text>
@@ -72,7 +73,7 @@
   <path d="M240,168 L296,168" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
   <path d="M530,168 L586,168" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
   <path d="M920,168 L976,168" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
-  <text class="ts" x="948" y="148">RawSample</text>
+  <text class="ts" x="950" y="148" style="font-size:10px">RawSample</text>
   <path d="M1200,168 L1256,168" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
   <!-- main feeds core (below) -->
   <path d="M415,216 L415,760 L976,760 L976,680" fill="none" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
@@ -83,5 +84,5 @@
   <path d="M1090,516 L1090,606" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
   <path d="M1200,658 L1256,658" stroke="#222" stroke-width="3" marker-end="url(#arr)"/>
   <path d="M1375,216 L1375,300 L1500,300" fill="none" stroke="#222" stroke-width="3" marker-end="url(#arr)" opacity="0"/>
-  <text x="30" y="830" class="ts" text-anchor="start">Core owns every percentage; Sources return raw cumulative values only (Source contract, ADR-0001).</text>
+  <text x="780" y="830" class="ts">The core computes all percentages from raw Source values (ADR-0001).</text>
 </svg>
