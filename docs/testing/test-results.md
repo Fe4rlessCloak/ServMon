@@ -8,11 +8,13 @@ See the [build and run commands](../../README.md#linux--docker-fallback).
 
 | Case | Observed result |
 |---|---|
-| `make clean && make && make test` | PASS. 31 Linux Source checks, 86 shared core checks, 0 failures and `smoke: PASS`. |
+| Clean build and `make test` | PASS. 36 Linux Source checks, 86 shared core checks, 0 failures and `smoke: PASS`. |
 | Aggregate CPU and memory fixtures | PASS. All eight counters, including a value above 32 bits, matched. Guest and per-CPU fields were ignored. Reordered memory fields and zero available memory worked. |
 | Invalid or absent inputs | PASS. Truncated, negative and overflowing counters, missing keys and wrong units left the affected Metric unavailable. A subsequent valid Sample recovered. |
 | PID fixtures | PASS. The status name survived spaces and a misleading command in stat. 75 ticks at 100 Hz gave 750000000 ns. 17 kB RSS gave 17408 bytes. Nonnumeric entries were ignored. |
-| Vanishing process | PASS. A listed PID with no status file was skipped. Restoring status returned both processes. Removing one status and truncating the other stat left an empty list with CPU still available. |
+| Vanishing process | PASS. A listed PID with no status file was skipped. Restoring status returned both processes. A FIFO synchronized removal of one PID directory while its stat was open. Only the surviving PID remained. |
+| Malformed processes | PASS. A terminal escape in a name became `?`. Negative RSS, missing status and truncated stat were skipped without losing system CPU. |
+| Fixture safety | PASS. The 36 checks also ran as the unprivileged user `nobody` and separately with AddressSanitizer and UndefinedBehaviorSanitizer enabled. |
 | Root disk | PASS. Block count and size matched `statvfs("/")`. Disk stayed available even with the fixture root removed. |
 | [Real Docker --once](../demo/linux-docker-once.txt) | PASS. Plain Linux header, CPU `--`, Memory 23.0%, Disk 0.2%, two visible processes, exit 0. |
 | `./servmon --samples 3 --interval 0.2` | PASS. Three plain Samples, CPU and continuing process CPU numeric after the first, partial Summary report, exit 0. |

@@ -10,7 +10,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-static FILE *open_field(int dir, const char *name) {
+static FILE *open_proc_file(int dir, const char *name) {
     int fd = openat(dir, name, O_RDONLY);
     if (fd < 0) return NULL;
     FILE *f = fdopen(fd, "r");
@@ -31,7 +31,7 @@ static int counter(char **cursor, uint64_t *out) {
 }
 
 static int read_cpu(int root, CpuTicks *cpu) {
-    FILE *f = open_field(root, "stat");
+    FILE *f = open_proc_file(root, "stat");
     if (!f) return 0;
     char *line = NULL;
     size_t cap = 0;
@@ -60,7 +60,7 @@ static int kb_to_bytes(char *p, uint64_t *bytes) {
 }
 
 static int read_memory(int root, MemRaw *mem) {
-    FILE *f = open_field(root, "meminfo");
+    FILE *f = open_proc_file(root, "meminfo");
     if (!f) return 0;
     char *line = NULL;
     size_t cap = 0;
@@ -78,7 +78,7 @@ static int read_memory(int root, MemRaw *mem) {
            mem->available_bytes <= mem->total_bytes;
 }
 
-static int process_time(char *stat, uint64_t hz, ProcRaw *proc) {
+static int parse_process_time(char *stat, uint64_t hz, ProcRaw *proc) {
     /* Field 2 (comm) can contain spaces, closing parentheses and newlines. */
     uint64_t pid, user, system;
     if (!counter(&stat, &pid) || pid != (uint64_t)proc->pid || strncmp(stat, " (", 2))
@@ -101,20 +101,24 @@ static int process_time(char *stat, uint64_t hz, ProcRaw *proc) {
 }
 
 static int read_process(int dir, uint64_t hz, ProcRaw *proc) {
-    FILE *f = open_field(dir, "stat");
+    FILE *f = open_proc_file(dir, "stat");
     if (!f) return 0;
     char *line = NULL;
     size_t cap = 0;
-    int ok = getdelim(&line, &cap, '\0', f) > 0 && process_time(line, hz, proc);
+    int ok = getdelim(&line, &cap, '\0', f) > 0 && !ferror(f) &&
+             parse_process_time(line, hz, proc);
     fclose(f);
     int rss = 0;
-    if (ok && (f = open_field(dir, "status"))) {
+    if (ok && (f = open_proc_file(dir, "status"))) {
         while (getline(&line, &cap, f) >= 0) {
             if (!strncmp(line, "Name:", 5)) {
                 char *name = line + 5;
                 name += strspn(name, " \t");
                 name[strcspn(name, "\r\n")] = '\0';
                 snprintf(proc->name, sizeof proc->name, "%s", name);
+                /* Keep a process name from issuing terminal commands. */
+                for (char *p = proc->name; *p; p++)
+                    if (iscntrl((unsigned char)*p)) *p = '?';
             } else if (!strncmp(line, "VmRSS:", 6)) {
                 rss = kb_to_bytes(line + 6, &proc->resident_bytes);
             }
@@ -138,17 +142,18 @@ static void fill_procs(DIR *root, RawSample *out) {
             if (errno) { free(arr); return; }
             break;
         }
-        char *name = entry->d_name;
-        if (*name < '1' || *name > '9' || name[strspn(name, "0123456789")]) continue;
-        long pid = strtol(name, NULL, 10);
-        if (errno || pid > INT_MAX) continue;
-        int dir = openat(dirfd(root), name, O_RDONLY | O_DIRECTORY);
+        char *p = entry->d_name;
+        uint64_t pid;
+        if (*p < '1' || *p > '9' || !counter(&p, &pid) || *p || pid > INT_MAX)
+            continue;
+        int dir = openat(dirfd(root), entry->d_name, O_RDONLY | O_DIRECTORY);
         if (dir < 0) continue;
         ProcRaw proc = { .pid = (int)pid };
         int ok = read_process(dir, hz, &proc);
         close(dir);
         if (!ok) continue; /* Process vanished or became unreadable. */
         if (count == cap) {
+            if (cap > SIZE_MAX / sizeof *arr / 2) { free(arr); return; }
             cap = cap ? cap * 2 : 32;
             ProcRaw *grown = realloc(arr, cap * sizeof *arr);
             if (!grown) { free(arr); return; }

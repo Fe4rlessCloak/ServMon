@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int checks, failures;
@@ -83,7 +84,34 @@ int main(void) {
     fixture("43/status", "VmRSS: 0 kB\nName: other\n");
     CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && raw.proc_count == 2);
     source_release(&src, &raw);
+    /* A FIFO lets the fixture disappear after stat opens, without sleeps. */
+    unlink("43/stat");
+    if (mkfifo("43/stat", 0600)) { perror("mkfifo"); return 1; }
+    pid_t writer = fork();
+    if (writer < 0) { perror("fork"); return 1; }
+    if (writer == 0) {
+        alarm(5);
+        FILE *f = fopen("43/stat", "w");
+        if (!f || unlink("43/status") || unlink("43/stat") || rmdir("43")) _exit(1);
+        fputs("43 (other) R 1 2 3 4 5 6 7 8 9 10 100 200\n", f);
+        _exit(fclose(f) != 0);
+    }
+    CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && raw.proc_count == 1 &&
+          raw.procs[0].pid == 42);
+    source_release(&src, &raw);
+    int status;
+    CHECK(waitpid(writer, &status, 0) == writer && WIFEXITED(status) && !WEXITSTATUS(status));
+
+    fixture("42/status", "Name:\tworker\033[2J\nVmRSS: 1 kB\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.proc_count == 1 &&
+          !strcmp(raw.procs[0].name, "worker?[2J"));
+    source_release(&src, &raw);
+    fixture("42/status", "Name:\tworker\nVmRSS: -1 kB\n");
+    CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && !raw.proc_count);
+    source_release(&src, &raw);
     unlink("42/status");
+    CHECK(mkdir("43", 0700) == 0);
+    fixture("43/status", "Name: other\nVmRSS: 1 kB\n");
     fixture("43/stat", "43 (bad) S 1 2 3\n");
     CHECK(source_read(&src, &raw) == 0 && raw.procs_ok && !raw.proc_count && raw.ok_cpu);
     source_release(&src, &raw);
