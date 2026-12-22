@@ -1,0 +1,18 @@
+%% ServMon architecture (modules as built, Spec #1). Rendered: architecture.png
+flowchart LR
+    CFG[config<br/>CLI + validation] --> MAIN[main<br/>sampling loop + signals]
+    MAIN --> SRC
+    subgraph SRCBOX["Source (one per platform build)"]
+        SM[src/source_macos.c<br/>Mach ticks - sysctl/vm_stat<br/>statfs - libproc]
+        SL[src/source_linux.c<br/>/proc - Issue #2 partner]
+        SM -.->|same contract| SRCIF[/"Source contract<br/>raw cumulative values"/]
+        SL -.-> SRCIF
+    end
+    SRCIF -->|RawSample| CORE[src/core.c<br/>all percentages]
+    CORE --> ALERT[src/alert.c<br/>hysteresis state machines]
+    ALERT -->|state changes only| ELOG[src/eventlog.c<br/>timestamped log]
+    CORE --> SUM[src/summary.c<br/>window aggregates]
+    SUM --> SFILE[(servmon-summary-*.txt)]
+    CORE --> RENDER[src/render.c<br/>dashboard - ANSI TTY / plain pipe]
+    RENDER --> TERM[/"terminal"/]
+    MAIN --> CORE

@@ -1,0 +1,61 @@
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:03  Next summary in: 2s
+CPU      :    -- [OK]
+Memory   :  67.3% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 31703 Brave Browser Helper (Ap    --   5.6%
+ 33106 Brave Browser Helper (Ap    --   5.3%
+ 29700 opencode-cli                --   5.0%
+ 19203 Brave Browser Helper (Ap    --   2.8%
+ 33107 Brave Browser Helper (Ap    --   2.6%
+Press Ctrl-C to quit.
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:04  Next summary in: 2s
+CPU      :  29.1% [OK]
+Memory   :  66.8% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 11330 Brave Browser Helper (Ap   0.4%   1.7%
+ 29700 opencode-cli               0.1%   5.0%
+ 31609 Brave Browser Helper (Ap   0.1%   2.5%
+ 33714 mdworker_shared            0.0%   0.1%
+ 33501 mdworker_shared            0.0%   0.1%
+Press Ctrl-C to quit.
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:04  Next summary in: 1s
+CPU      :  21.6% [OK]
+Memory   :  67.0% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 11330 Brave Browser Helper (Ap   0.3%   1.7%
+ 31609 Brave Browser Helper (Ap   0.1%   2.5%
+ 29687 OpenCode                   0.0%   1.1%
+ 33765 servmon                    0.0%   0.0%
+ 31116 OrbStack Helper            0.0%   1.3%
+Press Ctrl-C to quit.
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:05  Next summary in: 1s
+CPU      :  16.5% [OK]
+Memory   :  67.0% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 11330 Brave Browser Helper (Ap   0.3%   1.7%
+ 29700 opencode-cli               0.1%   5.0%
+ 31609 Brave Browser Helper (Ap   0.1%   2.5%
+ 19203 Brave Browser Helper (Ap   0.0%   2.8%
+ 33765 servmon                    0.0%   0.0%
+Press Ctrl-C to quit.
+ServMon -- Source: macOS (sysctl/Mach)
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:05  Next summary in: 0s
+CPU      :  14.2% [OK]
+Memory   :  66.8% [OK]
+Disk     :  29.3% [OK]
+Top processes:
+ 11330 Brave Browser Helper (Ap   0.2%   1.7%
+ 33714 mdworker_shared            0.1%   0.1%
+ 33599 mdworker_shared            0.1%   0.1%
+ 31609 Brave Browser Helper (Ap   0.1%   2.5%
+ 29700 opencode-cli               0.0%   5.0%
+Press Ctrl-C to quit.
+Summary report written to /private/var/folders/9s/8cjdkzds4gg3cl7zl2r1mbfr0000gn/T/opencode/servmon-demo2/summary/servmon-summary-20261222-203903-33765.txt

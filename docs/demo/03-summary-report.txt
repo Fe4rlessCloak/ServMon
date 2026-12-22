@@ -1,0 +1,5 @@
+Summary report [2026-12-22 20:39:03 to 2026-12-22 20:39:05]
+CPU      avg= 20.4% peak= 29.1% samples=4 over-warn=0.0%
+Memory   avg= 67.0% peak= 67.3% samples=5 over-warn=0.0%
+Disk     avg= 29.3% peak= 29.3% samples=5 over-warn=0.0%
+

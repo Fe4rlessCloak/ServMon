@@ -1,0 +1,18 @@
+%% ServMon data flow per Sample (loop iteration). Rendered: data-flow.png
+flowchart TD
+    A[Source.read<br/>raw cumulative counters] --> B{Metric<br/>available?}
+    B -->|no| C[display --<br/>no Alert]
+    B -->|yes| D[core_compute<br/>deltas vs previous Sample]
+    D --> E[alert_update<br/>OK/WARN/CRIT + hysteresis]
+    E -->|state change| F[eventlog_write<br/>one timestamped line]
+    E -->|no change| G[no log line]
+    D --> H[summary_add<br/>avg / peak / count / % over warn]
+    H --> I{window elapsed<br/>or shutdown?}
+    I -->|yes| J[summary_flush<br/>partial if early]
+    I -->|no| K[keep accumulating]
+    D --> L[render_sample<br/>dashboard frame]
+    F --> L
+    L --> M[/"terminal (redraw on TTY;<br/>plain when piped)"/]
+    M --> N{--samples reached<br/>or signal?}
+    N -->|no| A
+    N -->|yes| O[flush partial Summary report<br/>close logs - exit 0]
