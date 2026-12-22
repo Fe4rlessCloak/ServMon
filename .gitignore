@@ -1,0 +1,5 @@
+/servmon
+/logs/
+/build/
+*.xlsx
+.DS_Store

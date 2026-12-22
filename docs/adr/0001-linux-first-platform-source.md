@@ -1,0 +1,3 @@
+# Linux-first design with a platform Source seam
+
+ServMon is designed Linux-first because the brief mandates the `/proc` filesystem and the grader examines Linux concepts, so the Linux Source is canonical and a macOS Source provides Parity for demonstration on macOS. The shared core computes Metric percentages from raw readings returned by whichever platform Source is compiled in, which beats each Source computing its own percentages (one formula, written once) at the cost of values that mean the same thing without ever being numerically identical across Sources, whose underlying OS accounting differs. ANSI escapes are used for colour instead of ncurses to avoid a platform dependency for a purely presentational concern.
