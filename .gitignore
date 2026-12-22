@@ -3,3 +3,4 @@
 /build/
 *.xlsx
 .DS_Store
+/tests/test_core
