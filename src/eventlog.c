@@ -1,27 +1,29 @@
 #include "eventlog.h"
-#include <errno.h>
-#include <sys/stat.h>
+#include "pathutil.h"
 #include <time.h>
+
+/* "[WARN] cpu=87.3% threshold=80%" — shared by the log line (which adds
+ * a timestamp prefix) and the dashboard's Last Alert footer. */
+void eventlog_format(const AlertEvent *ev, char *buf, size_t len) {
+    snprintf(buf, len, "[%s] %s=%.1f%% threshold=%g%%",
+             alert_level_name(ev->to), alert_metric_name(ev->metric),
+             ev->value, ev->threshold);
+}
 
 int eventlog_open(EventLog *lg, const char *log_dir) {
     lg->fp = NULL; lg->path[0] = '\0';
-    if (mkdir(log_dir, 0755) != 0 && errno != EEXIST) return -1;
-    char ts[32]; time_t now = time(NULL); struct tm tmv;
-    if (!localtime_r(&now, &tmv)) return -1;
-    strftime(ts, sizeof ts, "%Y%m%d-%H%M%S", &tmv);
-    snprintf(lg->path, sizeof lg->path, "%s/servmon-%s.log", log_dir, ts);
-    lg->fp = fopen(lg->path, "a");
-    return lg->fp ? 0 : -1;
+    if (pathutil_ensure_dir(log_dir) != 0) return -1;
+    return pathutil_open_timestamped(log_dir, "servmon", ".log",
+                                     &lg->fp, lg->path, sizeof lg->path);
 }
 
 void eventlog_write(EventLog *lg, const AlertEvent *ev) {
     if (!lg->fp) return;
-    char ts[32]; time_t now = time(NULL); struct tm tmv;
+    char ts[32]; char line[128]; time_t now = time(NULL); struct tm tmv;
     if (!localtime_r(&now, &tmv)) return;
     strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S", &tmv);
-    fprintf(lg->fp, "[%s] [%s] %s=%.1f%% threshold=%g%%\n", ts,
-            alert_level_name(ev->to), alert_metric_name(ev->metric),
-            ev->value, ev->threshold);
+    eventlog_format(ev, line, sizeof line);
+    fprintf(lg->fp, "[%s] %s\n", ts, line);
     fflush(lg->fp);
 }
 

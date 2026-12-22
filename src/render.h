@@ -13,6 +13,7 @@ void render_sample(FILE *out, const char *source_label,
                    const MetricValues *v, const AlertStates *st,
                    const char *last_alert, int color,
                    long next_summary_in_sec, /* <0: omit countdown */
-                   int top_n);
+                   int top_n,
+                   int show_quit_hint);     /* footer: loop mode only */
 
 #endif

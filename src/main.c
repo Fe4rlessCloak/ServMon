@@ -30,9 +30,9 @@ static void sleep_interval(double sec) {
 
 int main(int argc, char **argv) {
     Config cfg; config_defaults(&cfg);
-    int pr = config_parse(&cfg, argc, argv);
-    if (pr == 1) { config_usage(argv[0]); return 0; }
-    if (pr == 2) return 2;
+    int parse_result = config_parse(&cfg, argc, argv);
+    if (parse_result == 1) { config_usage(argv[0]); return 0; }
+    if (parse_result == 2) return 2;
 
     struct sigaction sa; memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal; sa.sa_flags = 0;
@@ -40,19 +40,19 @@ int main(int argc, char **argv) {
     sigaction(SIGTERM, &sa, NULL);
 
     /* Losing Alerts silently is unacceptable: unopenable log is fatal. */
-    EventLog lg;
-    if (eventlog_open(&lg, cfg.log_dir) != 0) {
+    EventLog event_log;
+    if (eventlog_open(&event_log, cfg.log_dir) != 0) {
         fprintf(stderr, "servmon: cannot open event log in '%s'\n", cfg.log_dir);
         return 1;
     }
-    SummaryReport sumrep; int have_summary = 0;
+    /* Summary failure is not fatal (only the event log is, per spec):
+     * warn and run without Summary reports. */
+    SummaryReport summary_file; int have_summary = 0;
     if (!cfg.once) {
-        if (summary_open(&sumrep, cfg.log_dir) != 0) {
-            fprintf(stderr, "servmon: cannot open summary file in '%s'\n", cfg.log_dir);
-            eventlog_close(&lg);
-            return 1;
-        }
-        have_summary = 1;
+        if (summary_open(&summary_file, cfg.log_dir) != 0) {
+            fprintf(stderr, "servmon: warning: cannot open summary file in "
+                            "'%s'; continuing without Summary reports\n", cfg.log_dir);
+        } else have_summary = 1;
     }
 
     Source src = source_platform();
@@ -67,22 +67,20 @@ int main(int argc, char **argv) {
     int64_t next_deadline = monotonic_ns() + window_ns;
 
     while (!stop_requested) {
-        RawSample raw; MetricValues v;
+        RawSample raw; MetricValues metrics;
         int64_t now_ns = monotonic_ns();
-        memset(&v, 0, sizeof v);
+        memset(&metrics, 0, sizeof metrics);
         if (source_read(&src, &raw) == 0) {
-            core_compute(&core, &raw, now_ns, &v);
+            core_compute(&core, &raw, now_ns, &metrics);
             source_release(&src, &raw);
         } /* else: every Metric displays -- this Sample; loop continues */
         AlertEvent ev[3];
-        int n = alert_update(&alerts, &v, &cfg, ev, 3);
+        int n = alert_update(&alerts, &metrics, &cfg, ev, 3);
         for (int i = 0; i < n; i++) {
-            eventlog_write(&lg, &ev[i]);
-            snprintf(last_alert, sizeof last_alert, "[%s] %s=%.1f%% threshold=%g%%",
-                     alert_level_name(ev[i].to), alert_metric_name(ev[i].metric),
-                     ev[i].value, ev[i].threshold);
+            eventlog_write(&event_log, &ev[i]);
+            eventlog_format(&ev[i], last_alert, sizeof last_alert);
         }
-        if (have_summary) summary_add(&agg, &v, &cfg);
+        if (have_summary) summary_add(&agg, &metrics, &cfg);
         if (tty && !cfg.once) fputs("\033[H\033[2J", stdout); /* redraw in place */
         long remain = -1;
         if (have_summary) {
@@ -90,14 +88,14 @@ int main(int argc, char **argv) {
             if (remain < 0) remain = 0;
         }
         /* --once is always plain; loop colour only on a TTY. */
-        render_sample(stdout, src.label, &v, &alerts, last_alert,
-                      tty && !cfg.once, remain, cfg.top_n);
-        free(v.procs);
+        render_sample(stdout, src.label, &metrics, &alerts, last_alert,
+                      tty && !cfg.once, remain, cfg.top_n, !cfg.once);
+        free(metrics.procs);
         fflush(stdout);
         count++;
         if (have_summary && now_ns >= next_deadline) {
-            summary_flush(&sumrep, &agg, 0);
-            printf("Summary report written to %s\n", sumrep.path);
+            summary_flush(&summary_file, &agg, 0);
+            printf("Summary report written to %s\n", summary_file.path);
             fflush(stdout);
             summary_reset(&agg);
             next_deadline = now_ns + window_ns;
@@ -108,11 +106,11 @@ int main(int argc, char **argv) {
     }
     /* Early end (signal or --samples finish): partial-window report. */
     if (have_summary && summary_total_count(&agg) > 0) {
-        summary_flush(&sumrep, &agg, 1);
-        printf("Summary report written to %s\n", sumrep.path);
+        summary_flush(&summary_file, &agg, 1);
+        printf("Summary report written to %s\n", summary_file.path);
     }
     core_release(&core);
-    if (have_summary) summary_close(&sumrep);
-    eventlog_close(&lg);
+    if (have_summary) summary_close(&summary_file);
+    eventlog_close(&event_log);
     return 0;
 }

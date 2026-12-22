@@ -11,7 +11,10 @@ typedef struct {
     char path[512];
 } EventLog;
 
-/* Creates log_dir if missing and opens servmon-<start time>.log inside it.
+/* Formats one Alert without timestamp: "[WARN] cpu=87.3% threshold=80%". */
+void eventlog_format(const AlertEvent *ev, char *buf, size_t len);
+/* Creates log_dir if missing (nested too) and opens
+ * servmon-<start time>-<pid>.log inside it.
  * Returns 0 on success, -1 on failure (caller treats as fatal at startup). */
 int eventlog_open(EventLog *lg, const char *log_dir);
 void eventlog_write(EventLog *lg, const AlertEvent *ev);

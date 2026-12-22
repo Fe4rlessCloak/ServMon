@@ -1,25 +1,27 @@
 ServMon -- Source: macOS (sysctl/Mach)
-Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:16  Next summary in: 3600s
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:02  Next summary in: 3600s
 CPU      :    -- [OK]
-Memory   :  60.9% [CRIT]
+Memory   :  67.5% [CRIT]
 Disk     :  29.3% [OK]
 Top processes:
- 31703 Brave Browser Helper (Ap    --   5.8%
- 19203 Brave Browser Helper (Ap    --   5.0%
- 29700 opencode-cli                --   3.6%
- 31609 Brave Browser Helper (Ap    --   2.4%
- 18988 Brave Browser Helper (Ap    --   2.2%
-Last Alert: [CRIT] memory=60.9% threshold=10%
+ 31703 Brave Browser Helper (Ap    --   5.6%
+ 33106 Brave Browser Helper (Ap    --   5.3%
+ 29700 opencode-cli                --   5.0%
+ 19203 Brave Browser Helper (Ap    --   2.8%
+ 33107 Brave Browser Helper (Ap    --   2.6%
+Last Alert: [CRIT] memory=67.5% threshold=10%
+Press Ctrl-C to quit.
 ServMon -- Source: macOS (sysctl/Mach)
-Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:35:17  Next summary in: 3599s
-CPU      :  22.1% [OK]
-Memory   :  60.9% [CRIT]
+Host: Abdullahs-MacBook-Pro.local  Time: 2026-12-22 20:39:03  Next summary in: 3599s
+CPU      :  17.6% [OK]
+Memory   :  67.3% [CRIT]
 Disk     :  29.3% [OK]
 Top processes:
- 29687 OpenCode                   0.5%   1.1%
-  3811 Code                       0.1%   0.7%
- 31123 OrbStack                   0.1%   0.6%
- 29576 com.apple.appkit.xpc.ope   0.0%   0.2%
- 29536 Microsoft Excel            0.0%   0.8%
-Last Alert: [CRIT] memory=60.9% threshold=10%
-Summary report written to /private/var/folders/9s/8cjdkzds4gg3cl7zl2r1mbfr0000gn/T/opencode/servmon-demo/alert/servmon-summary-20261222-203516.txt
+ 31609 Brave Browser Helper (Ap   0.1%   2.5%
+ 11330 Brave Browser Helper (Ap   0.1%   1.7%
+ 33600 mdworker_shared            0.0%   0.1%
+ 33714 mdworker_shared            0.0%   0.1%
+ 33599 mdworker_shared            0.0%   0.1%
+Last Alert: [CRIT] memory=67.5% threshold=10%
+Press Ctrl-C to quit.
+Summary report written to /private/var/folders/9s/8cjdkzds4gg3cl7zl2r1mbfr0000gn/T/opencode/servmon-demo2/alert/servmon-summary-20261222-203902-33763.txt

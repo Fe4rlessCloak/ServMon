@@ -122,8 +122,8 @@ int main(void) {
         CHECK(mkdtemp(dir) != NULL, "mkdtemp");
         EventLog lg;
         CHECK(eventlog_open(&lg, dir) == 0, "event log opens (dir exists)");
-        AlertEvent e1 = {0, ALERT_OK, ALERT_WARN, 87.3, 80};
-        AlertEvent e2 = {1, ALERT_WARN, ALERT_CRIT, 91.0, 90};
+        AlertEvent e1 = {METRIC_CPU, ALERT_OK, ALERT_WARN, 87.3, 80};
+        AlertEvent e2 = {METRIC_MEMORY, ALERT_WARN, ALERT_CRIT, 91.0, 90};
         eventlog_write(&lg, &e1); eventlog_write(&lg, &e2);
         eventlog_close(&lg);
         FILE *f = fopen(lg.path, "r");
@@ -218,6 +218,74 @@ int main(void) {
               "idle alpha measured 0%");
         free(v2.procs); source_release(&src2, &raw);
         core_release(&core2);
+    }
+
+    /* --- code-review fix: whole core end-to-end through the Source seam
+     * (scripted raw -> percentages -> Alerts -> real log lines, and
+     * Summary aggregates from the same computed Metrics) --- */
+    {
+        Config cfg; config_defaults(&cfg);
+        cfg.cpu_warn = 10; /* cpu 15% delta below must Alert */
+        FakeCtx f3; memset(&f3, 0, sizeof f3);
+        RawSample s1 = base_sample();                        /* cpu --, mem 75% */
+        RawSample s2 = base_sample();
+        s2.cpu.user = 200; s2.cpu.system = 100; s2.cpu.idle = 1700; /* cpu 15% */
+        RawSample s3 = base_sample();                        /* cpu 0%, mem 85% */
+        s3.cpu.user = 200; s3.cpu.system = 100; s3.cpu.idle = 2700;
+        s3.mem.available_bytes = 150;
+        f3.samples[0] = s1; f3.samples[1] = s2; f3.samples[2] = s3; f3.n = 3;
+        Source src3 = { "Fake3", fake_read, fake_release, &f3 };
+        char dir[] = "/tmp/servmon-e2e-XXXXXX";
+        CHECK(mkdtemp(dir) != NULL, "mkdtemp e2e");
+        EventLog elog;
+        CHECK(eventlog_open(&elog, dir) == 0, "e2e log opens in fresh dir");
+        CoreState c3; core_init(&c3);
+        AlertStates ast; alert_states_init(&ast);
+        SummaryAgg sag; summary_init(&sag);
+        int ev_counts[3] = {0, 0, 0};
+        for (int k = 0; k < 3; k++) {
+            RawSample raw; MetricValues mv;
+            CHECK(source_read(&src3, &raw) == 0, "e2e read");
+            core_compute(&c3, &raw, (int64_t)(k + 1) * 2000000000LL, &mv);
+            AlertEvent evs[3];
+            int n = alert_update(&ast, &mv, &cfg, evs, 3);
+            ev_counts[k] = n;
+            for (int i = 0; i < n; i++) eventlog_write(&elog, &evs[i]);
+            summary_add(&sag, &mv, &cfg);
+            free(mv.procs); source_release(&src3, &raw);
+        }
+        eventlog_close(&elog);
+        CHECK(ev_counts[0] == 0 && ev_counts[1] == 1 && ev_counts[2] == 2,
+              "e2e: Alerts only on computed transitions (s3: cpu recovery + mem warn)");
+        FILE *f = fopen(elog.path, "r"); CHECK(f != NULL, "e2e log readable");
+        char buf[1024]; size_t rd = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+        if (f) fclose(f); buf[rd] = '\0';
+        CHECK(strstr(buf, "[WARN] cpu=15.0% threshold=10%"),
+              "e2e: log line from computed CPU delta");
+        CHECK(strstr(buf, "[WARN] memory=85.0% threshold=80%"),
+              "e2e: log line from computed memory %");
+        CHECK(strstr(buf, "[OK] cpu=0.0% threshold=10%"),
+              "e2e: recovery log line from computed CPU delta");
+        CHECK(sag.cpu.count == 2 && CLOSE(sag.cpu.sum / 2, 7.5),
+              "e2e: summary aggregates computed Metrics (15,0)");
+        CHECK(sag.mem.count == 3 && CLOSE(sag.mem.sum / 3, 78.3333),
+              "e2e: summary memory average");
+        remove(elog.path); rmdir(dir);
+        core_release(&c3);
+
+        /* nested log directory is created (mkdir -p semantics) */
+        char base[] = "/tmp/servmon-nest-XXXXXX";
+        CHECK(mkdtemp(base) != NULL, "mkdtemp nest");
+        char nested[256];
+        snprintf(nested, sizeof nested, "%s/a/b/c", base);
+        EventLog nlog;
+        CHECK(eventlog_open(&nlog, nested) == 0, "nested log dir created");
+        eventlog_close(&nlog);
+        remove(nlog.path);
+        rmdir(nested);
+        snprintf(nested, sizeof nested, "%s/a/b", base); rmdir(nested);
+        snprintf(nested, sizeof nested, "%s/a", base); rmdir(nested);
+        rmdir(base);
     }
 
     printf("%d checks, %d failures\n", checks, failures);

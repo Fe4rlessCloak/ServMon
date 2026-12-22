@@ -1,4 +1,6 @@
 #include "config.h"
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,19 +26,22 @@ void config_usage(const char *prog) {
         "           [--log-dir DIR] [--help]\n", prog);
 }
 
+/* NaN/inf parse cleanly with strtod but would slip past every range
+ * comparison (all NaN comparisons are false) — reject non-finite. */
 static int parse_double(const char *s, double *out) {
-    char *end; double v = strtod(s, &end);
-    if (end == s || *end != '\0') return -1;
+    char *end; errno = 0; double v = strtod(s, &end);
+    if (end == s || *end != '\0' || errno == ERANGE || !isfinite(v)) return -1;
     *out = v; return 0;
 }
 static int parse_long(const char *s, long *out) {
-    char *end; long v = strtol(s, &end, 10);
-    if (end == s || *end != '\0') return -1;
+    char *end; errno = 0; long v = strtol(s, &end, 10);
+    if (end == s || *end != '\0' || errno == ERANGE) return -1;
     *out = v; return 0;
 }
 
 static int threshold_pair(const char *name, double warn, double crit) {
-    if (warn < 0 || warn > 100 || crit < 0 || crit > 100 || warn >= crit) {
+    if (!isfinite(warn) || !isfinite(crit) ||
+        warn < 0 || warn > 100 || crit < 0 || crit > 100 || warn >= crit) {
         fprintf(stderr, "servmon: invalid thresholds for %s: warn=%.1f crit=%.1f "
                         "(need 0 <= warn < crit <= 100)\n", name, warn, crit);
         return -1;
@@ -44,42 +49,56 @@ static int threshold_pair(const char *name, double warn, double crit) {
     return 0;
 }
 
+typedef enum { OPT_DOUBLE, OPT_LONG, OPT_INT, OPT_STRING } OptKind;
+typedef struct { const char *name; OptKind kind; void *dest; size_t cap; } OptSpec;
+
 int config_parse(Config *cfg, int argc, char **argv) {
+    const OptSpec specs[] = {
+        { "--interval",         OPT_DOUBLE, &cfg->interval_sec,         0 },
+        { "--cpu-warn",         OPT_DOUBLE, &cfg->cpu_warn,             0 },
+        { "--cpu-crit",         OPT_DOUBLE, &cfg->cpu_crit,             0 },
+        { "--mem-warn",         OPT_DOUBLE, &cfg->mem_warn,             0 },
+        { "--mem-crit",         OPT_DOUBLE, &cfg->mem_crit,             0 },
+        { "--disk-warn",        OPT_DOUBLE, &cfg->disk_warn,            0 },
+        { "--disk-crit",        OPT_DOUBLE, &cfg->disk_crit,            0 },
+        { "--summary-interval", OPT_LONG,   &cfg->summary_interval_sec, 0 },
+        { "--samples",          OPT_LONG,   &cfg->samples,              0 },
+        { "--top-n",            OPT_INT,    &cfg->top_n,                0 },
+        { "--log-dir",          OPT_STRING, cfg->log_dir,               sizeof cfg->log_dir },
+    };
+    const size_t n_specs = sizeof specs / sizeof specs[0];
+
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
-        double d; long l;
-        const char *val = NULL;
-        int is_double = 0, is_long = 0;
-        double *d_apply = NULL; long *l_apply = NULL;
-
-        if (!strcmp(a, "--help") || !strcmp(a, "-h")) return 1;
+        if (!strcmp(a, "--help")) return 1;
         if (!strcmp(a, "--once")) { cfg->once = 1; continue; }
-
-        if (!strcmp(a, "--interval")) { is_double = 1; d_apply = &cfg->interval_sec; }
-        else if (!strcmp(a, "--cpu-warn")) { is_double = 1; d_apply = &cfg->cpu_warn; }
-        else if (!strcmp(a, "--cpu-crit")) { is_double = 1; d_apply = &cfg->cpu_crit; }
-        else if (!strcmp(a, "--mem-warn")) { is_double = 1; d_apply = &cfg->mem_warn; }
-        else if (!strcmp(a, "--mem-crit")) { is_double = 1; d_apply = &cfg->mem_crit; }
-        else if (!strcmp(a, "--disk-warn")) { is_double = 1; d_apply = &cfg->disk_warn; }
-        else if (!strcmp(a, "--disk-crit")) { is_double = 1; d_apply = &cfg->disk_crit; }
-        else if (!strcmp(a, "--summary-interval")) { is_long = 1; l_apply = &cfg->summary_interval_sec; }
-        else if (!strcmp(a, "--samples")) { is_long = 1; l_apply = &cfg->samples; }
-        else if (!strcmp(a, "--top-n")) { is_long = 1; if (i + 1 >= argc) { config_usage(argv[0]); return 2; } val = argv[++i]; if (parse_long(val, &l)) { fprintf(stderr, "servmon: bad value for %s: %s\n", a, val); config_usage(argv[0]); return 2; } cfg->top_n = (int)l; continue; }
-        else if (!strcmp(a, "--log-dir")) { if (i + 1 >= argc) { config_usage(argv[0]); return 2; } snprintf(cfg->log_dir, sizeof cfg->log_dir, "%s", argv[++i]); continue; }
-        else { fprintf(stderr, "servmon: unknown option: %s\n", a); config_usage(argv[0]); return 2; }
-
-        if (i + 1 >= argc) { fprintf(stderr, "servmon: missing value for %s\n", a); config_usage(argv[0]); return 2; }
-        val = argv[++i];
-        if (is_double) {
-            if (parse_double(val, &d)) { fprintf(stderr, "servmon: bad value for %s: %s\n", a, val); config_usage(argv[0]); return 2; }
-            *d_apply = d;
-        } else if (is_long) {
-            if (parse_long(val, &l)) { fprintf(stderr, "servmon: bad value for %s: %s\n", a, val); config_usage(argv[0]); return 2; }
-            *l_apply = l;
+        const OptSpec *spec = NULL;
+        for (size_t s = 0; s < n_specs; s++)
+            if (!strcmp(a, specs[s].name)) { spec = &specs[s]; break; }
+        if (!spec) {
+            fprintf(stderr, "servmon: unknown option: %s\n", a);
+            config_usage(argv[0]); return 2;
+        }
+        if (i + 1 >= argc) {
+            fprintf(stderr, "servmon: missing value for %s\n", a);
+            config_usage(argv[0]); return 2;
+        }
+        const char *val = argv[++i];
+        int ok;
+        switch (spec->kind) {
+            case OPT_DOUBLE: ok = parse_double(val, spec->dest) == 0; break;
+            case OPT_LONG:   ok = parse_long(val, spec->dest) == 0; break;
+            case OPT_INT: { long l; ok = parse_long(val, &l) == 0; if (ok) *(int *)spec->dest = (int)l; break; }
+            case OPT_STRING: snprintf(spec->dest, spec->cap, "%s", val); ok = 1; break;
+            default: ok = 0; break;
+        }
+        if (!ok) {
+            fprintf(stderr, "servmon: bad value for %s: %s\n", a, val);
+            config_usage(argv[0]); return 2;
         }
     }
-    if (cfg->interval_sec <= 0 || cfg->summary_interval_sec <= 0 ||
-        cfg->samples < 0 || cfg->top_n <= 0) {
+    if (!isfinite(cfg->interval_sec) || cfg->interval_sec <= 0 ||
+        cfg->summary_interval_sec <= 0 || cfg->samples < 0 || cfg->top_n <= 0) {
         fprintf(stderr, "servmon: intervals, --samples and --top-n must be positive "
                         "(--samples 0 means run until interrupted)\n");
         config_usage(argv[0]); return 2;

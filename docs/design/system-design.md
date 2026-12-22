@@ -66,7 +66,7 @@ See `data-flow.mmd` / `data-flow.png`.
   `df`-style percentage.
 - **Process CPU %** = (cumulative CPU-time delta) ÷ (wall-clock Sample
   interval) × 100; a first-seen process shows `--`.
-- Any Metric with no predecessor Sample, or whose reading failed this
+- Any Metric with no predecessor Sample, or whose Source value failed this
   Sample, displays `--` and never Alerts.
 
 ## 5. Alerts, logging, Summary reports
@@ -95,7 +95,7 @@ window is flushed and labelled `(partial)`.
 ## 6. Error and signal behaviour
 
 `SIGINT`/`SIGTERM` set a stop flag checked by the loop: partial
-Summary report flushed, logs closed, exit 0. A Metric whose reading
+Summary report flushed, logs closed, exit 0. A Metric whose Source value
 fails mid-loop displays `--` for that Sample and sampling continues;
 a process vanishing mid-scan is skipped silently. Invalid CLI input
 is rejected before sampling (exit 2).

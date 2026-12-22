@@ -10,15 +10,18 @@ typedef enum { ALERT_OK = 0, ALERT_WARN, ALERT_CRIT } AlertState;
 
 typedef struct { AlertState cpu, mem, disk; } AlertStates;
 
+typedef enum { METRIC_CPU = 0, METRIC_MEMORY = 1, METRIC_DISK = 2,
+               METRIC_COUNT = 3 } MetricId;
+
 typedef struct {
-    int metric; /* 0=cpu, 1=memory, 2=disk */
+    MetricId metric;
     AlertState from, to;
     double value;     /* Metric % at the transition */
     double threshold; /* threshold crossed (see alert.c) */
 } AlertEvent;
 
 void alert_states_init(AlertStates *st);
-const char *alert_metric_name(int metric);
+const char *alert_metric_name(MetricId metric);
 const char *alert_level_name(AlertState s); /* WARN / CRIT / OK */
 /* Evaluate all available Metrics; appends one event per state change to
  * events[] (max_events entries) and returns the number of events. */

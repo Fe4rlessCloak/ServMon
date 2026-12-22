@@ -5,9 +5,9 @@
 
 void alert_states_init(AlertStates *st) { memset(st, 0, sizeof *st); }
 
-const char *alert_metric_name(int metric) {
+const char *alert_metric_name(MetricId metric) {
     static const char *names[] = { "cpu", "memory", "disk" };
-    return (metric >= 0 && metric < 3) ? names[metric] : "?";
+    return (metric >= 0 && metric < METRIC_COUNT) ? names[metric] : "?";
 }
 const char *alert_level_name(AlertState s) {
     return s == ALERT_CRIT ? "CRIT" : s == ALERT_WARN ? "WARN" : "OK";
@@ -21,7 +21,7 @@ static AlertState next_state(AlertState cur, double pct, double warn, double cri
     return ALERT_OK;
 }
 
-static int eval_one(int metric, AlertState *cur, int has, double pct,
+static int eval_one(MetricId metric, AlertState *cur, int has, double pct,
                     double warn, double crit, AlertEvent *ev) {
     if (!has) return 0; /* "--" Metrics never Alert and keep their state */
     AlertState nxt = next_state(*cur, pct, warn, crit);
@@ -44,7 +44,7 @@ int alert_update(AlertStates *st, const MetricValues *v, const Config *cfg,
         { &st->disk, v->has_disk, v->disk_pct, cfg->disk_warn, cfg->disk_crit },
     };
     for (int i = 0; i < 3; i++) {
-        if (eval_one(i, m[i].cur, m[i].has, m[i].pct, m[i].warn, m[i].crit, &tmp)) {
+        if (eval_one((MetricId)i, m[i].cur, m[i].has, m[i].pct, m[i].warn, m[i].crit, &tmp)) {
             if (n < max_events) events[n] = tmp;
             n++;
         }

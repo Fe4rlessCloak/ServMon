@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Acceptance smoke tests for the compiled binary (ticket #3): real macOS
 # Source, --once shape, no ANSI when piped, invalid CLI exits 2.
 set -u
@@ -55,5 +55,12 @@ rows=$(grep -cE '^ *[0-9]+ ' "$tmp5/once.txt"); [ "$rows" -ge 3 ] || { echo "FAI
 ./servmon --once --top-n 2 > "$tmp5/once2.txt" 2>/dev/null
 rows=$(grep -cE '^ *[0-9]+ ' "$tmp5/once2.txt"); [ "$rows" = 2 ] || { echo "FAIL: --top-n 2 rows=$rows"; fail=1; }
 if grep -rnE 'kill\(|renice|ptrace' src/ > /dev/null; then echo "FAIL: process interaction found"; fail=1; fi
+# --- code-review fixes ---
+./servmon --cpu-warn nan --once 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: NaN threshold must exit 2"; fail=1; }
+./servmon --interval nan --once 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: NaN interval must exit 2"; fail=1; }
+./servmon -h 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL: undocumented -h must exit 2"; fail=1; }
+./servmon --once --log-dir "$tmp5/nest1/nest2" > /dev/null 2>&1 || { echo "FAIL: nested log-dir run"; fail=1; }
+ls "$tmp5"/nest1/nest2/servmon-*.log > /dev/null 2>&1 || { echo "FAIL: nested log dir not created"; fail=1; }
+grep -q "Press Ctrl-C to quit" "$tmp5/out.txt" || { echo "FAIL: loop footer quit hint missing"; fail=1; }
 [ $fail -eq 0 ] && echo "smoke: PASS" || echo "smoke: FAIL"
 exit $fail

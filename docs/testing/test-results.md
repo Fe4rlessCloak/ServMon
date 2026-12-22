@@ -4,8 +4,8 @@ Method: `make test` from a clean build — fake-Source unit tests at the
 Source seam (`tests/test_core.c`, asserts externally visible
 percentages, Alerts, log lines, Summary aggregates) plus binary smoke
 tests (`tests/smoke.sh`: `--once`, `--samples`, signals, piped output).
-All cases below **PASS** on the commit closing ticket #8
-(spec-1-integration). Edge cases are marked †.
+All cases below **PASS** on spec-1-integration (ticket #8 close plus
+the code-review fix pass). Edge cases are marked †.
 
 ## Unit tests (fake Source, scripted raw readings)
 
@@ -15,7 +15,7 @@ All cases below **PASS** on the commit closing ticket #8
 | 2 | #3 | Memory % from raw totals 1000/250 avail | 75.0% | PASS |
 | 3 | #3 | Disk % used/(used+avail) = 800/(800+700) | 53.3% | PASS |
 | 4 | #3 | CPU % busy-delta/total-delta = 150/1000 | 15.0% | PASS |
-| 5 † | #4 | Mid-loop CPU reading failure, then recovery | `--` for that Sample only; next Sample deltas against last good (20.0%) | PASS |
+| 5 † | #4 | Mid-loop CPU Source failure, then recovery | `--` for that Sample only; next Sample deltas against last good (20.0%) | PASS |
 | 6 | #5 | Alert sequence 85→86→79→91→89→85→79→77→79→95→50, warn 80/crit 90 | events only on transitions incl. hysteresis bands and direct OK↔CRIT; `--` never Alerts | PASS |
 | 7 | #5 | Event log shape (2 Alerts) | exactly 2 lines, `[<ISO-8601>] [WARN] cpu=87.3% threshold=80%` form | PASS |
 | 8 | #6 | Summary aggregation over scripted Samples | avg/peak/count exact; `--` Samples not counted; over-warn % correct | PASS |
@@ -23,7 +23,8 @@ All cases below **PASS** on the commit closing ticket #8
 | 10 | #7 | Per-process CPU: first-seen, then deltas (2 s wall) | first-seen `--`; beta 50% ranked above alpha 20%; memory % = resident/total | PASS |
 | 11 † | #7 | Process vanishes + ranking re-sorts | vanished pid absent (no stale row); gamma (50%) overtakes alpha (0%) | PASS |
 
-Total: 72 individual checks, 0 failures.
+Total: 86 individual checks, 0 failures (incl. the end-to-end seam
+case below, added by code review).
 
 ## Binary smoke tests (real macOS Source)
 
@@ -43,6 +44,12 @@ Total: 72 individual checks, 0 failures.
 | 23 | #7 | Source grep | no `kill(`/renice/ptrace anywhere in `src/` (view-only) | PASS |
 | 24 † | #4/#7 | TTY check via pty (`script`) | ANSI redraw `ESC[H ESC[2J` in place; WARN yellow / CRIT red; per-process CPU numeric from 2nd Sample | PASS (manual) |
 
-Requirements check: ≥5 test cases (23 automated + 1 manual) and ≥2
+| 25 | review | End-to-end at the Source seam: scripted raw → percentages → Alerts → real log file + Summary aggregates from the same computed Metrics | `[WARN] cpu=15.0%`, `[OK] cpu=0.0%`, `[WARN] memory=85.0%` lines; summary cpu avg 7.5, memory avg 78.3 | PASS |
+| 26 | review | `--cpu-warn nan`, `--interval nan` | exit 2 (NaN slips past range comparisons) | PASS |
+| 27 | review | Nested missing `--log-dir a/b/c` | created (mkdir -p), log written inside | PASS |
+| 28 | review | Loop footer | `Press Ctrl-C to quit.` present in loop mode | PASS |
+| 29 | review | Same-second run filenames / undocumented `-h` | per-run files differ (pid suffix); `-h` exits 2 | PASS |
+
+Requirements check: ≥5 test cases (28 automated + 1 manual) and ≥2
 edge cases (#1 first-Sample-no-delta, #5 mid-loop failure,
 #11 vanishing process) — met.

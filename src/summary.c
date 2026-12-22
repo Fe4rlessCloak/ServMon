@@ -1,7 +1,6 @@
 #include "summary.h"
-#include <errno.h>
+#include "pathutil.h"
 #include <string.h>
-#include <sys/stat.h>
 
 void summary_init(SummaryAgg *agg) { summary_reset(agg); }
 
@@ -29,13 +28,9 @@ int summary_total_count(const SummaryAgg *agg) {
 
 int summary_open(SummaryReport *rep, const char *log_dir) {
     rep->fp = NULL; rep->path[0] = '\0';
-    if (mkdir(log_dir, 0755) != 0 && errno != EEXIST) return -1;
-    char ts[32]; time_t now = time(NULL); struct tm tmv;
-    if (!localtime_r(&now, &tmv)) return -1;
-    strftime(ts, sizeof ts, "%Y%m%d-%H%M%S", &tmv);
-    snprintf(rep->path, sizeof rep->path, "%s/servmon-summary-%s.txt", log_dir, ts);
-    rep->fp = fopen(rep->path, "a");
-    return rep->fp ? 0 : -1;
+    if (pathutil_ensure_dir(log_dir) != 0) return -1;
+    return pathutil_open_timestamped(log_dir, "servmon-summary", ".txt",
+                                     &rep->fp, rep->path, sizeof rep->path);
 }
 
 static void fmt_ts(char *buf, size_t n, time_t t) {

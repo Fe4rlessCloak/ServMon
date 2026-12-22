@@ -33,7 +33,7 @@ static void proc_table(FILE *out, const MetricValues *v, int top_n) {
 void render_sample(FILE *out, const char *source_label,
                    const MetricValues *v, const AlertStates *st,
                    const char *last_alert, int color,
-                   long next_summary_in_sec, int top_n) {
+                   long next_summary_in_sec, int top_n, int show_quit_hint) {
     char host[128] = "?"; char tbuf[32] = "?";
     time_t now = time(NULL); struct tm tmv;
     if (gethostname(host, sizeof host) != 0) host[0] = '\0';
@@ -49,4 +49,6 @@ void render_sample(FILE *out, const char *source_label,
     proc_table(out, v, top_n);
     if (last_alert && last_alert[0])
         fprintf(out, "Last Alert: %s\n", last_alert);
+    if (show_quit_hint)
+        fprintf(out, "Press Ctrl-C to quit.\n");
 }
